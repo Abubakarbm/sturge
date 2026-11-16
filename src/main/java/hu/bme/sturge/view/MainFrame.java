@@ -1,6 +1,7 @@
 package hu.bme.sturge.view;
 
 import hu.bme.sturge.controller.AppController;
+import hu.bme.sturge.model.StudyItem;
 import hu.bme.sturge.model.StudyLibrary;
 
 import javax.swing.AbstractAction;
@@ -40,6 +41,7 @@ public class MainFrame extends JFrame {
     private final CardLayout cards = new CardLayout();
     private final JPanel content = new JPanel(cards);
     private final TodayView today;
+    private final LibraryView library;
     private final Map<Screen, Page> pages = new EnumMap<>(Screen.class);
 
     public MainFrame(AppController controller) {
@@ -58,8 +60,8 @@ public class MainFrame extends JFrame {
         sidebar = new Sidebar(controller);
         today = new TodayView(controller);
         pages.put(Screen.TODAY, today);
-        pages.put(Screen.LIBRARY, new PlaceholderView("Library",
-                "Subjects, topics and their flashcards.", 2));
+        library = new LibraryView(controller);
+        pages.put(Screen.LIBRARY, library);
         pages.put(Screen.DEADLINES, new PlaceholderView("Deadlines",
                 "Homework, midterms and exams, with workload warnings.", 5));
         pages.put(Screen.HISTORY, new PlaceholderView("History",
@@ -96,8 +98,8 @@ public class MainFrame extends JFrame {
         subject.add(item("New topic", KeyEvent.VK_T, MOD, controller::newTopic));
         subject.add(item("New flashcard", KeyEvent.VK_N, MOD | InputEvent.SHIFT_DOWN_MASK, controller::newFlashcard));
         subject.addSeparator();
-        subject.add(item("Rename", KeyEvent.VK_F2, 0, controller::renameSelected));
-        subject.add(item("Delete", KeyEvent.VK_DELETE, 0, controller::deleteSelected));
+        subject.add(item("Rename…", KeyEvent.VK_F2, 0, controller::renameSelected));
+        subject.add(item("Delete…", KeyEvent.VK_DELETE, 0, controller::deleteSelected));
 
         JMenu study = menu("Study");
         study.add(item("Start review", KeyEvent.VK_ENTER, MOD, controller::startSession));
@@ -144,6 +146,18 @@ public class MainFrame extends JFrame {
     public void show(Screen screen) {
         cards.show(content, screen.name());
         sidebar.select(screen);
+        if (screen != Screen.LIBRARY) sidebar.selectInTree(null);
+    }
+
+    /** Switches to the Library screen showing {@code item} and highlights it in the tree. */
+    public void showInLibrary(StudyItem item) {
+        library.show(item);
+        show(Screen.LIBRARY);
+        sidebar.selectInTree(item);
+    }
+
+    public void expandSubjects() {
+        sidebar.expandSubjects();
     }
 
     /** Re-reads the model into every visible part of the window. */
@@ -152,6 +166,7 @@ public class MainFrame extends JFrame {
         StudyLibrary lib = controller.getLibrary();
         sidebar.refresh(day);
         today.refresh();
+        library.refresh();
         int subjects = lib.getSubjects().size();
         int cardsTotal = lib.getAllCards().size();
         status.setSummary(subjects == 0 ? "Empty library"
