@@ -6,8 +6,15 @@ import javax.swing.BoxLayout;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.Scrollable;
+import javax.swing.ScrollPaneConstants;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Component;
+import java.awt.Dimension;
+import java.awt.FontMetrics;
+import java.awt.Rectangle;
 
 /**
  * Scaffold every screen shares: a serif title, a one-line subtitle, an optional
@@ -16,6 +23,7 @@ import java.awt.Component;
  */
 public class Page extends JPanel {
 
+    private final JLabel heading = new JLabel();
     private final JLabel subtitle = new JLabel();
     private final JPanel actions = new JPanel();
 
@@ -24,7 +32,7 @@ public class Page extends JPanel {
         setBackground(Theme.PAPER);
         setBorder(BorderFactory.createEmptyBorder(Theme.PAGE_PAD_TOP, Theme.PAGE_PAD_X, 0, Theme.PAGE_PAD_X));
 
-        JLabel heading = new JLabel(title);
+        heading.setText(title);
         heading.setFont(Theme.serif(Theme.TITLE));
         heading.setForeground(Theme.INK);
 
@@ -39,21 +47,31 @@ public class Page extends JPanel {
         actions.setOpaque(false);
         actions.setLayout(new BoxLayout(actions, BoxLayout.X_AXIS));
 
-        JPanel header = new JPanel(new BorderLayout());
+        JPanel header = new JPanel(new BorderLayout(6 * Theme.U, 0));
         header.setOpaque(false);
         header.setBorder(BorderFactory.createEmptyBorder(0, 0, 8 * Theme.U, 0));
-        header.add(titles, BorderLayout.WEST);
+        header.add(titles, BorderLayout.CENTER);
         header.add(actions, BorderLayout.EAST);
         add(header, BorderLayout.NORTH);
     }
 
+    public void setTitle(String text) {
+        heading.setText(text);
+    }
+
     public void setSubtitle(String text) {
-        subtitle.setText(text);
+        subtitle.setText(text == null || text.isEmpty() ? " " : text);
     }
 
     public void addAction(JComponent action) {
         if (actions.getComponentCount() > 0) actions.add(Box.createHorizontalStrut(2 * Theme.U));
         actions.add(action);
+    }
+
+    public void clearActions() {
+        actions.removeAll();
+        actions.revalidate();
+        actions.repaint();
     }
 
     public void setBody(JComponent body) {
@@ -71,7 +89,7 @@ public class Page extends JPanel {
         return p;
     }
 
-    public static JLabel label(String text, float size, Theme.Weight weight, java.awt.Color color) {
+    public static JLabel label(String text, float size, Theme.Weight weight, Color color) {
         JLabel l = new JLabel(text);
         l.setFont(Theme.sans(weight, size));
         l.setForeground(color);
@@ -79,10 +97,50 @@ public class Page extends JPanel {
         return l;
     }
 
-    /** A section heading inside a page: medium weight, small, ink. */
+    /** A section heading inside a page: semibold, body size, ink. */
     public static JLabel sectionTitle(String text) {
         JLabel l = label(text, Theme.BODY, Theme.Weight.SEMIBOLD, Theme.INK);
         l.setBorder(BorderFactory.createEmptyBorder(0, 0, 2 * Theme.U, 0));
         return l;
+    }
+
+    /** Shortens {@code s} with an ellipsis until it fits in {@code max} pixels. */
+    public static String fit(String s, FontMetrics fm, int max) {
+        if (s == null) return "";
+        s = s.replaceAll("\\s+", " ");
+        if (fm.stringWidth(s) <= max) return s;
+        while (s.length() > 1 && fm.stringWidth(s + "…") > max) s = s.substring(0, s.length() - 1);
+        return s + "…";
+    }
+
+    /**
+     * Wraps a column in a borderless scroll pane. The column implements {@link Scrollable}
+     * so it always takes the viewport's width: rows stretch to the page edge and only the
+     * vertical direction scrolls.
+     */
+    public static JScrollPane scroll(ScrollColumn column) {
+        JScrollPane s = new JScrollPane(column,
+                ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+                ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        s.setBorder(BorderFactory.createEmptyBorder());
+        s.setOpaque(false);
+        s.getViewport().setOpaque(false);
+        s.getVerticalScrollBar().setUnitIncrement(16);
+        return s;
+    }
+
+    /** A vertical stack that fills the scroll pane's width. */
+    public static class ScrollColumn extends JPanel implements Scrollable {
+        public ScrollColumn() {
+            setOpaque(false);
+            setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
+            setBorder(BorderFactory.createEmptyBorder(0, 0, 8 * Theme.U, 0));
+        }
+
+        @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
+        @Override public int getScrollableUnitIncrement(Rectangle r, int o, int d) { return 16; }
+        @Override public int getScrollableBlockIncrement(Rectangle r, int o, int d) { return r.height - 32; }
+        @Override public boolean getScrollableTracksViewportWidth() { return true; }
+        @Override public boolean getScrollableTracksViewportHeight() { return false; }
     }
 }

@@ -1,25 +1,46 @@
 package hu.bme.sturge.controller;
 
+import hu.bme.sturge.model.Flashcard;
+import hu.bme.sturge.model.StudyItem;
 import hu.bme.sturge.model.StudyLibrary;
+import hu.bme.sturge.model.Subject;
+import hu.bme.sturge.model.Topic;
+import hu.bme.sturge.view.FlatButton;
+import hu.bme.sturge.view.FormDialog;
+import hu.bme.sturge.view.LibraryTreeModel;
 import hu.bme.sturge.view.MainFrame;
 import hu.bme.sturge.view.Screen;
 
+import javax.swing.JTextArea;
+import javax.swing.JTextField;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.function.Supplier;
 
 /**
  * Receives every user action from the view, changes the model, and tells the view
  * to refresh. The view never edits the model directly; the model never knows Swing exists.
  *
- * <p>Actions marked "phase n" are wired into the menu now so the menu bar is complete,
- * and get their real body in that build phase.
+ * <p>Every editing action follows the same four steps:
+ * <ol>
+ *   <li>ask the user (a {@link FormDialog});</li>
+ *   <li>change the model ({@link StudyLibrary} enforces the rules and throws if one is broken);</li>
+ *   <li>tell the tree what changed ({@link LibraryTreeModel} fires an event);</li>
+ *   <li>refresh the rest of the window and select the result.</li>
+ * </ol>
  */
 public class AppController {
 
     private final StudyLibrary library;
+    private final LibraryTreeModel treeModel;
     private MainFrame frame;
+
+    /** What the student is looking at in the library: a subject, topic, card, or nothing. */
+    private StudyItem selection;
 
     public AppController(StudyLibrary library) {
         this.library = library;
+        this.treeModel = new LibraryTreeModel(library);
     }
 
     /** Two-step wiring: the frame needs the controller to build its menus, and vice versa. */
@@ -33,6 +54,10 @@ public class AppController {
         return library;
     }
 
+    public LibraryTreeModel getTreeModel() {
+        return treeModel;
+    }
+
     /** One place to ask for "today", so tests and the demo can pin the date later. */
     public LocalDate today() {
         return LocalDate.now();
@@ -41,16 +66,196 @@ public class AppController {
     // ------------------------------------------------------------ navigation
 
     public void navigate(Screen screen) {
-        frame.show(screen);
+        if (screen == Screen.LIBRARY) {
+            select(null); // the Library entry always opens the overview
+        } else {
+            selection = null;
+            frame.show(screen);
+        }
     }
 
-    // ------------------------------------------------------------- library
+    /** Shows {@code item} on the Library screen and highlights it in the tree. */
+    public void select(StudyItem item) {
+        selection = item;
+        frame.showInLibrary(item);
+    }
 
-    public void newSubject() { notYet("New subject", 2); }
-    public void newTopic() { notYet("New topic", 2); }
-    public void newFlashcard() { notYet("New flashcard", 2); }
-    public void renameSelected() { notYet("Rename", 2); }
-    public void deleteSelected() { notYet("Delete", 2); }
+    public StudyItem getSelection() {
+        return selection;
+    }
+
+    // ------------------------------------------------------------- subjects
+
+    public void newSubject() {
+        FormDialog d = new FormDialog(frame, "New subject", "Create");
+        JTextField name = d.addField("Name", "");
+        JTextField code = d.addField("Course code (optional)", "");
+        Subject[] created = new Subject[1];
+        if (d.open(attempt(() -> {
+            created[0] = library.addSubject(name.getText());
+            created[0].setCode(code.getText());
+        })) == 0) return;
+
+        treeModel.fireInserted(library, created[0]);
+        changed("Created " + created[0].getName());
+        select(created[0]);
+    }
+
+    // --------------------------------------------------------------- topics
+
+    /** Menu and shortcut version: adds to the subject that is selected, or that owns the selection. */
+    public void newTopic() {
+        Subject target = subjectOfSelection();
+        if (target == null) {
+            frame.flash(library.getSubjects().isEmpty() ? "Create a subject first." : "Select a subject first.");
+            return;
+        }
+        newTopic(target);
+    }
+
+    public void newTopic(Subject subject) {
+        FormDialog d = new FormDialog(frame, "New topic in " + subject.getName(), "Create");
+        JTextField name = d.addField("Name", "");
+        Topic[] created = new Topic[1];
+        if (d.open(attempt(() -> created[0] = library.addTopic(subject, name.getText()))) == 0) return;
+
+        treeModel.fireInserted(subject, created[0]);
+        changed("Created " + created[0].getName());
+        select(created[0]);
+    }
+
+    public void moveTopic(Topic topic, Subject to) {
+        Subject from = library.subjectOf(topic).orElseThrow();
+        library.moveTopic(topic, from, to);
+        // Moving changes two branches at once; rebuilding is simpler than two events.
+        treeModel.fireStructureChanged();
+        frame.expandSubjects();
+        changed("Moved " + topic.getName() + " to " + to.getName());
+        select(topic);
+    }
+
+    public void updateNotes(Topic topic, String notes) {
+        topic.setNotes(notes);
+        // No refresh: the notes editor is the only view of the notes, and rebuilding the
+        // page while the user types would throw away the caret. Phase 7 saves here.
+    }
+
+    // ---------------------------------------------------------------- cards
+
+    public void newFlashcard() {
+        Topic target = topicOfSelection();
+        if (target == null) {
+            frame.flash("Select a topic first.");
+            return;
+        }
+        newFlashcard(target);
+    }
+
+    /** The dialog stays open after each card, so a whole lecture can be entered in one go. */
+    public void newFlashcard(Topic topic) {
+        FormDialog d = new FormDialog(frame, "New card in " + topic.getName(), "Add card");
+        JTextArea question = d.addArea("Question", "", 3);
+        JTextArea answer = d.addArea("Answer", "", 4);
+        d.repeatAfterSubmit("Done");
+        int added = d.open(attempt(() -> {
+            Flashcard c = library.addCard(topic, question.getText(), answer.getText());
+            treeModel.fireInserted(topic, c);
+        }));
+        if (added == 0) return;
+        changed(added == 1 ? "Added 1 card" : "Added " + added + " cards");
+        select(topic);
+    }
+
+    public void resetProgress(Flashcard card) {
+        if (!confirm("Reset this card?", "It becomes new and due today. Its review history is deleted.", "Reset")) {
+            return;
+        }
+        card.resetProgress();
+        changed("Progress reset");
+        select(card);
+    }
+
+    // ------------------------------------------------------- rename / delete
+
+    public void renameSelected() {
+        if (selection == null) frame.flash("Select something in the library first.");
+        else rename(selection);
+    }
+
+    /** "Rename" means the obvious edit for each kind of item. */
+    public void rename(StudyItem item) {
+        if (item instanceof Subject s) editSubject(s);
+        else if (item instanceof Topic t) renameTopic(t);
+        else if (item instanceof Flashcard c) editCard(c);
+    }
+
+    private void editSubject(Subject s) {
+        FormDialog d = new FormDialog(frame, "Edit subject", "Save");
+        JTextField name = d.addField("Name", s.getName());
+        JTextField code = d.addField("Course code (optional)", s.getCode());
+        if (d.open(attempt(() -> {
+            library.renameSubject(s, name.getText());
+            s.setCode(code.getText());
+        })) == 0) return;
+        treeModel.fireChanged(s);
+        changed("Saved");
+        select(s);
+    }
+
+    private void renameTopic(Topic t) {
+        FormDialog d = new FormDialog(frame, "Rename topic", "Save");
+        JTextField name = d.addField("Name", t.getName());
+        if (d.open(attempt(() -> library.renameTopic(t, name.getText()))) == 0) return;
+        treeModel.fireChanged(t);
+        changed("Saved");
+        select(t);
+    }
+
+    private void editCard(Flashcard c) {
+        FormDialog d = new FormDialog(frame, "Edit card", "Save");
+        JTextArea question = d.addArea("Question", c.getQuestion(), 3);
+        JTextArea answer = d.addArea("Answer", c.getAnswer(), 4);
+        // Validate both before changing either, so a bad answer cannot leave a half-edited card.
+        if (d.open(attempt(() -> {
+            if (answer.getText().isBlank()) throw new IllegalArgumentException("Answer must not be empty");
+            c.setQuestion(question.getText());
+            c.setAnswer(answer.getText());
+        })) == 0) return;
+        treeModel.fireChanged(c);
+        changed("Saved");
+        select(c);
+    }
+
+    public void deleteSelected() {
+        if (selection == null) frame.flash("Select something in the library first.");
+        else delete(selection);
+    }
+
+    public void delete(StudyItem item) {
+        if (item instanceof Subject s) {
+            int topics = library.getTopics(s).size(), cards = library.getCards(s).size();
+            if (!confirm("Delete " + s.getName() + "?",
+                    "Its " + plural(topics, "topic") + " and " + plural(cards, "card")
+                            + " are deleted with it. This cannot be undone.", "Delete")) return;
+            treeModel.removeAndFire(library, s, () -> library.removeSubject(s));
+            changed("Deleted " + s.getName());
+            select(null);
+        } else if (item instanceof Topic t) {
+            Subject parent = library.subjectOf(t).orElseThrow();
+            if (!confirm("Delete " + t.getName() + "?",
+                    "Its notes and " + plural(t.getCards().size(), "card")
+                            + " are deleted with it. This cannot be undone.", "Delete")) return;
+            treeModel.removeAndFire(parent, t, () -> library.removeTopic(parent, t));
+            changed("Deleted " + t.getName());
+            select(parent);
+        } else if (item instanceof Flashcard c) {
+            Topic parent = library.topicOf(c).orElseThrow();
+            if (!confirm("Delete this card?", "Its review history is deleted with it.", "Delete")) return;
+            treeModel.removeAndFire(parent, c, () -> library.removeCard(c));
+            changed("Card deleted");
+            select(parent);
+        }
+    }
 
     // --------------------------------------------------------------- study
 
@@ -73,6 +278,55 @@ public class AppController {
 
     public void showShortcuts() { frame.showShortcuts(); }
     public void showAbout() { frame.showAbout(); }
+
+    // ------------------------------------------------------------- helpers
+
+    /**
+     * Turns a model operation into a dialog submit function: success → {@code null},
+     * a broken rule → its message, which the dialog shows under the fields.
+     */
+    private static Supplier<String> attempt(Runnable change) {
+        return () -> {
+            try {
+                change.run();
+                return null;
+            } catch (IllegalArgumentException e) {
+                return e.getMessage() + ".";
+            }
+        };
+    }
+
+    private boolean confirm(String heading, String message, String action) {
+        FormDialog d = new FormDialog(frame, heading, action, FlatButton.Kind.DANGER);
+        d.addMessage(message);
+        return d.open(() -> null) > 0;
+    }
+
+    /** After any change: redraw counts, the Today screen and the status line. */
+    private void changed(String message) {
+        frame.refresh();
+        frame.flash(message);
+    }
+
+    private Subject subjectOfSelection() {
+        if (selection instanceof Subject s) return s;
+        if (selection instanceof Topic t) return library.subjectOf(t).orElse(null);
+        if (selection instanceof Flashcard c) {
+            return library.topicOf(c).flatMap(library::subjectOf).orElse(null);
+        }
+        List<Subject> all = library.getSubjects();
+        return all.size() == 1 ? all.get(0) : null; // only one possible answer
+    }
+
+    private Topic topicOfSelection() {
+        if (selection instanceof Topic t) return t;
+        if (selection instanceof Flashcard c) return library.topicOf(c).orElse(null);
+        return null;
+    }
+
+    private static String plural(int n, String noun) {
+        return n + " " + noun + (n == 1 ? "" : "s");
+    }
 
     private void notYet(String what, int phase) {
         frame.flash(what + " arrives in phase " + phase + ".");

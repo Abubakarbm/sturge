@@ -82,6 +82,35 @@ class StudyLibraryTest {
     }
 
     @Test
+    void containsNoticesDeletedItems() {
+        Flashcard c = lib.addCard(series, "Q?", "A");
+        assertTrue(lib.contains(c));
+        lib.removeCard(c);
+        assertFalse(lib.contains(c));
+        lib.removeSubject(analysis);
+        assertFalse(lib.contains(series), "deleting a subject removes its topics");
+    }
+
+    @Test
+    void cardsKnowTheirTopic() {
+        Flashcard c = lib.addCard(series, "Q?", "A");
+        assertEquals(series, lib.topicOf(c).orElseThrow());
+    }
+
+    @Test
+    void addingACardToAForeignTopicIsRejected() {
+        Topic stray = new Topic("Not in the library");
+        assertThrows(IllegalArgumentException.class, () -> lib.addCard(stray, "Q?", "A"));
+    }
+
+    @Test
+    void movingToAnUnknownSubjectChangesNothing() {
+        Subject stranger = new Subject("Elsewhere");
+        assertThrows(IllegalArgumentException.class, () -> lib.moveTopic(series, analysis, stranger));
+        assertEquals(List.of(series), lib.getTopics(analysis), "the topic must not be lost");
+    }
+
+    @Test
     void onlyCardsDueTodayOrEarlierAreDue() {
         Flashcard a = series.addCard("Radius of convergence?", "1 / limsup |a_n|^(1/n)");
         Flashcard b = series.addCard("Taylor series of e^x?", "Σ x^n / n!");

@@ -12,13 +12,14 @@ import java.awt.Graphics2D;
 /**
  * A button painted from scratch, because Metal's buttons carry a gradient and a bevel.
  *
- * <p>Two kinds only. {@link Kind#PRIMARY} is filled with ink and used at most once per
- * screen, so the next step is never in doubt. {@link Kind#QUIET} is text with a hover wash,
- * for everything else.
+ * <p>{@link Kind#PRIMARY} is filled with ink and used at most once per screen, so the
+ * next step is never in doubt. {@link Kind#QUIET} is text with a hover wash, for
+ * everything else. {@link Kind#DANGER} is the primary style in rust, used only on the
+ * confirm button of a delete, so a destructive click never looks like a routine one.
  */
 public class FlatButton extends JButton {
 
-    public enum Kind { PRIMARY, QUIET }
+    public enum Kind { PRIMARY, QUIET, DANGER }
 
     private final Kind kind;
 
@@ -26,7 +27,7 @@ public class FlatButton extends JButton {
         super(text);
         this.kind = kind;
         setFont(Theme.sans(Theme.Weight.MEDIUM, Theme.BODY));
-        setForeground(kind == Kind.PRIMARY ? Theme.PAPER : Theme.INK);
+        setForeground(kind == Kind.QUIET ? Theme.INK : Theme.PAPER);
         setContentAreaFilled(false);
         setFocusPainted(false);
         setBorderPainted(false);
@@ -58,6 +59,9 @@ public class FlatButton extends JButton {
             Color fill = !isEnabled() ? Theme.INK_3 : down ? Theme.INK_2 : over ? new Color(0x34322E) : Theme.INK;
             g2.setColor(fill);
             g2.fillRoundRect(0, 0, w, h, 8, 8);
+        } else if (kind == Kind.DANGER) {
+            g2.setColor(down ? Theme.WARN.darker().darker() : over ? Theme.WARN.darker() : Theme.WARN);
+            g2.fillRoundRect(0, 0, w, h, 8, 8);
         } else if (over || down) {
             g2.setColor(down ? Theme.PRESSED : Theme.HOVER);
             g2.fillRoundRect(0, 0, w, h, 8, 8);
@@ -68,7 +72,7 @@ public class FlatButton extends JButton {
         }
 
         g2.setFont(getFont());
-        g2.setColor(isEnabled() ? getForeground() : (kind == Kind.PRIMARY ? Theme.PAPER : Theme.INK_3));
+        g2.setColor(isEnabled() ? getForeground() : (kind == Kind.QUIET ? Theme.INK_3 : Theme.PAPER));
         FontMetrics fm = g2.getFontMetrics();
         int tx = (w - fm.stringWidth(getText())) / 2;
         int ty = (h - fm.getHeight()) / 2 + fm.getAscent();

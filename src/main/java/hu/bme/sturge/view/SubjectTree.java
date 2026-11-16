@@ -1,6 +1,6 @@
 package hu.bme.sturge.view;
 
-import hu.bme.sturge.model.StudyLibrary;
+import hu.bme.sturge.model.Flashcard;
 import hu.bme.sturge.model.Subject;
 import hu.bme.sturge.model.Topic;
 
@@ -8,10 +8,11 @@ import javax.swing.BorderFactory;
 import javax.swing.Icon;
 import javax.swing.JComponent;
 import javax.swing.JTree;
+import javax.swing.KeyStroke;
 import javax.swing.plaf.basic.BasicTreeUI;
-import javax.swing.tree.DefaultMutableTreeNode;
-import javax.swing.tree.DefaultTreeModel;
 import javax.swing.tree.TreeCellRenderer;
+import javax.swing.tree.TreePath;
+import javax.swing.tree.TreeSelectionModel;
 import java.awt.BasicStroke;
 import java.awt.Component;
 import java.awt.Dimension;
@@ -19,30 +20,41 @@ import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
+import java.awt.event.KeyEvent;
 import java.awt.geom.Path2D;
-import java.time.LocalDate;
 
 /**
- * The subject hierarchy in the sidebar.
+ * The library hierarchy in the sidebar: Subject → Topic → Flashcard.
  *
- * <p>Phase 1 shows Subject → Topic read-only. Phase 2 replaces the default model with
- * a custom {@code TreeModel} over {@link StudyLibrary}, adds flashcards, editing and a
- * context menu. The look is final already: no icons, no connecting lines, a full-width
- * selection band, and small chevrons as the only furniture.
+ * <p>Its data comes from a {@link LibraryTreeModel}, so it never needs rebuilding:
+ * when the controller adds, renames or deletes something, the model fires an event
+ * and this tree redraws just that branch.
+ *
+ * <p>The look: no icons, no connecting lines, a full-width selection band, small drawn
+ * chevrons. Subjects are medium ink, topics regular, cards smaller and lighter, so
+ * the three levels read apart without any decoration.
  */
 public class SubjectTree extends JTree {
 
     private static final int ROW = 28;
+    private static final int INDENT = 20; // left + right child indent, set in updateUI
 
-    public SubjectTree() {
-        super(new DefaultTreeModel(new DefaultMutableTreeNode("root")));
+    public SubjectTree(LibraryTreeModel model) {
+        super(model);
         setRootVisible(false);
         setShowsRootHandles(true);
         setRowHeight(ROW);
         setOpaque(false);
         setCellRenderer(new Renderer());
         setBorder(BorderFactory.createEmptyBorder());
+        setToggleClickCount(0); // a double-click must not fold a subject while selecting it
+        getSelectionModel().setSelectionMode(TreeSelectionModel.SINGLE_TREE_SELECTION);
         putClientProperty("JTree.lineStyle", "None");
+        // JTree binds F2 to "start editing the label in place". This tree is not editable, but
+        // the binding still swallows the key, so the menu's F2 (Rename…) would never fire while
+        // the tree has focus. Mapping F2 to "none" removes the tree's claim on it.
+        getInputMap(WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_F2, 0), "none");
+        expandSubjects();
     }
 
     @Override
@@ -56,18 +68,29 @@ public class SubjectTree extends JTree {
         }
     }
 
-    /** Rebuilds the nodes from the library, keeping which subjects were expanded. */
-    public void reload(StudyLibrary library, LocalDate today) {
-        DefaultMutableTreeNode root = new DefaultMutableTreeNode("root");
-        for (Subject s : library.getSubjects()) {
-            DefaultMutableTreeNode sn = new DefaultMutableTreeNode(s);
-            for (Topic t : library.getTopics(s)) {
-                sn.add(new DefaultMutableTreeNode(t, false));
-            }
-            root.add(sn);
+    /** Subjects start open (you see the topics), topics start closed (cards stay out of the way). */
+    public void expandSubjects() {
+        LibraryTreeModel m = (LibraryTreeModel) getModel();
+        for (int i = 0; i < m.getChildCount(m.getRoot()); i++) {
+            expandPath(m.pathTo(m.getChild(m.getRoot(), i)));
         }
-        setModel(new DefaultTreeModel(root));
-        for (int i = 0; i < getRowCount(); i++) expandRow(i);
+    }
+
+    /** Selects {@code path}, opening its parents and scrolling it into view. */
+    public void reveal(TreePath path) {
+        if (path.getParentPath() != null) expandPath(path.getParentPath());
+        setSelectionPath(path);
+        scrollPathToVisible(path);
+    }
+
+    /**
+     * JTree implements {@code Scrollable}. Returning true here makes the tree exactly as wide
+     * as the sidebar, so it can never scroll sideways when a deep row is revealed; long names
+     * are shortened with an ellipsis instead.
+     */
+    @Override
+    public boolean getScrollableTracksViewportWidth() {
+        return true;
     }
 
     /** The selection band spans the full width, not just the label. */
@@ -88,33 +111,40 @@ public class SubjectTree extends JTree {
 
     // ---------------------------------------------------------------- renderer
 
-    /** Draws a subject in medium ink, a topic in regular secondary ink, and its card count. */
+    /**
+     * A JTree does not create one component per node. It asks a single renderer to
+     * "become" each node in turn (getTreeCellRendererComponent), then paints it like a
+     * rubber stamp. So this class just stores what to draw and paints it.
+     */
     private static final class Renderer extends JComponent implements TreeCellRenderer {
         private String name = "";
         private String count = "";
-        private boolean subject;
+        private int level; // 0 subject, 1 topic, 2 card
 
         @Override
         public Component getTreeCellRendererComponent(JTree tree, Object value, boolean selected,
                                                       boolean expanded, boolean leaf, int row, boolean hasFocus) {
-            Object o = ((DefaultMutableTreeNode) value).getUserObject();
-            subject = o instanceof Subject;
-            name = o.toString();
-            count = o instanceof Topic t && !t.getCards().isEmpty() ? String.valueOf(t.getCards().size()) : "";
-            int width = tree.getWidth() > 0 ? tree.getWidth() - xOffset(tree, row) : 180;
+            level = value instanceof Subject ? 0 : value instanceof Topic ? 1 : 2;
+            name = value instanceof Flashcard c ? c.getName() : String.valueOf(value);
+            count = value instanceof Topic t && !t.getCards().isEmpty() ? String.valueOf(t.getCards().size()) : "";
+            // The label should reach the tree's right edge, so the topic's card count lines up.
+            // Its x position is the indentation for its depth (20 px per level: 8 left + 12 right
+            // child indent). Asking the tree for the row's bounds here would recurse forever:
+            // the tree is in the middle of computing those bounds by calling this method.
+            int x = INDENT * (level + 1);
+            int width = tree.getWidth() > 0 ? tree.getWidth() - x : 180;
             setPreferredSize(new Dimension(Math.max(60, width), ROW));
             return this;
-        }
-
-        private static int xOffset(JTree tree, int row) {
-            Rectangle r = tree.getRowBounds(row);
-            return r == null ? 0 : r.x;
         }
 
         @Override
         protected void paintComponent(Graphics g) {
             Graphics2D g2 = Theme.smooth(g);
-            g2.setFont(Theme.sans(subject ? Theme.Weight.MEDIUM : Theme.Weight.REGULAR, Theme.BODY));
+            g2.setFont(switch (level) {
+                case 0 -> Theme.sans(Theme.Weight.MEDIUM, Theme.BODY);
+                case 1 -> Theme.sans(Theme.BODY);
+                default -> Theme.sans(12f);
+            });
             FontMetrics fm = g2.getFontMetrics();
             int baseline = (getHeight() - fm.getHeight()) / 2 + fm.getAscent();
 
@@ -127,15 +157,9 @@ public class SubjectTree extends JTree {
                 g2.drawString(count, getWidth() - 10 - cm.stringWidth(count), baseline);
                 g2.setFont(fm.getFont());
             }
-            g2.setColor(subject ? Theme.INK : Theme.INK_2);
-            g2.drawString(ellipsize(name, fm, getWidth() - 8 - countWidth), 4, baseline);
+            g2.setColor(level == 0 ? Theme.INK : Theme.INK_2);
+            g2.drawString(Page.fit(name, fm, getWidth() - 8 - countWidth), 4, baseline);
             g2.dispose();
-        }
-
-        private static String ellipsize(String s, FontMetrics fm, int max) {
-            if (fm.stringWidth(s) <= max) return s;
-            while (s.length() > 1 && fm.stringWidth(s + "…") > max) s = s.substring(0, s.length() - 1);
-            return s + "…";
         }
     }
 

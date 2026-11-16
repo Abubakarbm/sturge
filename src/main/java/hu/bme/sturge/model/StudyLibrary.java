@@ -88,8 +88,14 @@ public class StudyLibrary implements Serializable {
         }
     }
 
+    public void renameTopic(Topic topic, String newName) {
+        requireKnown(topic);
+        topic.setName(newName);
+    }
+
     public void moveTopic(Topic topic, Subject from, Subject to) {
         if (from.equals(to)) return;
+        topicList(to); // fail before removing anything if the target is unknown
         if (!topicList(from).remove(topic)) {
             throw new IllegalArgumentException("Topic does not belong to " + from);
         }
@@ -111,6 +117,18 @@ public class StudyLibrary implements Serializable {
                 .map(Map.Entry::getKey).findFirst();
     }
 
+    /**
+     * True if {@code item} is still part of this library. Views use it after a delete
+     * to notice that the thing they are showing no longer exists.
+     */
+    public boolean contains(StudyItem item) {
+        if (item instanceof Subject s) return topics.containsKey(s);
+        if (item instanceof Topic t) return subjectOf(t).isPresent();
+        if (item instanceof Flashcard c) return topicOf(c).map(t -> t.getCards().contains(c)).orElse(false);
+        if (item instanceof Deadline d) return getAllDeadlines().contains(d);
+        return false;
+    }
+
     private List<Topic> topicList(Subject subject) {
         List<Topic> list = topics.get(subject);
         if (list == null) throw new IllegalArgumentException("Unknown subject: " + subject);
@@ -122,6 +140,26 @@ public class StudyLibrary implements Serializable {
     }
 
     // ------------------------------------------------------------------- cards
+
+    public Flashcard addCard(Topic topic, String question, String answer) {
+        requireKnown(topic);
+        return topic.addCard(question, answer);
+    }
+
+    public void removeCard(Flashcard card) {
+        topicOf(card).ifPresent(t -> t.removeCard(card));
+    }
+
+    /** The topic a card belongs to. A card stores its topic's id, so this is a lookup. */
+    public Optional<Topic> topicOf(Flashcard card) {
+        return findTopic(card.getTopicId());
+    }
+
+    private void requireKnown(Topic topic) {
+        if (subjectOf(topic).isEmpty()) {
+            throw new IllegalArgumentException("Topic is not in this library: " + topic);
+        }
+    }
 
     public List<Flashcard> getCards(Subject subject) {
         return topicList(subject).stream().flatMap(t -> t.getCards().stream())
