@@ -47,6 +47,8 @@ public final class Theme {
     public static final Color ACCENT = new Color(0x3E5C4E);      // the one accent
     public static final Color ACCENT_SOFT = new Color(0xE4EAE5); // accent wash for selection
     public static final Color WARN = new Color(0xA8522E);        // close deadlines, conflicts
+    public static final Color FIELD = new Color(0xFFFEFC);       // inside text inputs
+    public static final Color FIELD_EDGE = new Color(0xD6D2C8);  // input border at rest
     public static final Color HOVER = new Color(0, 0, 0, 10);    // 4 % ink, for hover
     public static final Color PRESSED = new Color(0, 0, 0, 20);
 
@@ -190,6 +192,16 @@ public final class Theme {
         UIManager.put("Tree.selectionForeground", ink);
         UIManager.put("Tree.textBackground", paper);
         UIManager.put("Tree.selectionBorderColor", soft);
+
+        // Text inputs: ink caret, accent-wash selection. Borders come from Fields.frame().
+        for (String c : new String[]{"TextField", "TextArea", "FormattedTextField"}) {
+            UIManager.put(c + ".background", new ColorUIResource(FIELD));
+            UIManager.put(c + ".foreground", ink);
+            UIManager.put(c + ".caretForeground", ink);
+            UIManager.put(c + ".selectionBackground", soft);
+            UIManager.put(c + ".selectionForeground", ink);
+            UIManager.put(c + ".inactiveForeground", ink3);
+        }
 
         // Focus rings: the accent, never Metal's blue
         UIManager.put("Button.focus", new ColorUIResource(ACCENT));
