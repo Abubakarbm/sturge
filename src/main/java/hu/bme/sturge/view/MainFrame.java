@@ -1,0 +1,183 @@
+package hu.bme.sturge.view;
+
+import hu.bme.sturge.controller.AppController;
+import hu.bme.sturge.model.StudyLibrary;
+
+import javax.swing.AbstractAction;
+import javax.swing.Action;
+import javax.swing.JFrame;
+import javax.swing.JMenu;
+import javax.swing.JMenuBar;
+import javax.swing.JMenuItem;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.KeyStroke;
+import java.awt.BorderLayout;
+import java.awt.CardLayout;
+import java.awt.Dimension;
+import java.awt.Toolkit;
+import java.awt.event.ActionEvent;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.time.LocalDate;
+import java.util.EnumMap;
+import java.util.Map;
+
+/**
+ * The application window: menu bar on top, sidebar on the left, the current
+ * screen in the middle (a {@link CardLayout}), and a status line at the bottom.
+ */
+public class MainFrame extends JFrame {
+
+    /** Ctrl on Windows and Linux, Cmd on macOS. */
+    private static final int MOD = Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
+
+    private final AppController controller;
+    private final Sidebar sidebar;
+    private final StatusBar status = new StatusBar();
+    private final CardLayout cards = new CardLayout();
+    private final JPanel content = new JPanel(cards);
+    private final TodayView today;
+    private final Map<Screen, Page> pages = new EnumMap<>(Screen.class);
+
+    public MainFrame(AppController controller) {
+        super("Sturge");
+        this.controller = controller;
+        setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
+        addWindowListener(new WindowAdapter() {
+            @Override public void windowClosing(WindowEvent e) { controller.quit(); }
+        });
+        setMinimumSize(new Dimension(920, 600));
+        setSize(1200, 780);
+        setLocationRelativeTo(null);
+
+        setJMenuBar(buildMenuBar());
+
+        sidebar = new Sidebar(controller);
+        today = new TodayView(controller);
+        pages.put(Screen.TODAY, today);
+        pages.put(Screen.LIBRARY, new PlaceholderView("Library",
+                "Subjects, topics and their flashcards.", 2));
+        pages.put(Screen.DEADLINES, new PlaceholderView("Deadlines",
+                "Homework, midterms and exams, with workload warnings.", 5));
+        pages.put(Screen.HISTORY, new PlaceholderView("History",
+                "Every study session, with accuracy and time spent.", 4));
+        pages.put(Screen.DASHBOARD, new PlaceholderView("Dashboard",
+                "Retention forecast and the next 30 days of work.", 6));
+        pages.forEach((s, p) -> content.add(p, s.name()));
+        content.setBackground(Theme.PAPER);
+
+        JPanel main = new JPanel(new BorderLayout());
+        main.add(content, BorderLayout.CENTER);
+        main.add(status, BorderLayout.SOUTH);
+
+        getContentPane().setBackground(Theme.PAPER);
+        getContentPane().add(sidebar, BorderLayout.WEST);
+        getContentPane().add(main, BorderLayout.CENTER);
+    }
+
+    // ------------------------------------------------------------ menu bar
+
+    private JMenuBar buildMenuBar() {
+        JMenuBar bar = new JMenuBar();
+
+        JMenu file = menu("File");
+        file.add(item("Import deck…", 0, 0, controller::importDeck));
+        file.add(item("Export deck…", 0, 0, controller::exportDeck));
+        file.addSeparator();
+        file.add(item("Save", KeyEvent.VK_S, MOD, controller::save));
+        file.addSeparator();
+        file.add(item("Quit", KeyEvent.VK_Q, MOD, controller::quit));
+
+        JMenu subject = menu("Subject");
+        subject.add(item("New subject", KeyEvent.VK_N, MOD, controller::newSubject));
+        subject.add(item("New topic", KeyEvent.VK_T, MOD, controller::newTopic));
+        subject.add(item("New flashcard", KeyEvent.VK_N, MOD | InputEvent.SHIFT_DOWN_MASK, controller::newFlashcard));
+        subject.addSeparator();
+        subject.add(item("Rename", KeyEvent.VK_F2, 0, controller::renameSelected));
+        subject.add(item("Delete", KeyEvent.VK_DELETE, 0, controller::deleteSelected));
+
+        JMenu study = menu("Study");
+        study.add(item("Start review", KeyEvent.VK_ENTER, MOD, controller::startSession));
+        study.addSeparator();
+        study.add(item("Settings…", KeyEvent.VK_COMMA, MOD, controller::openSettings));
+
+        JMenu reports = menu("Reports");
+        int key = KeyEvent.VK_1;
+        for (Screen s : Screen.values()) {
+            reports.add(item(s.title(), key++, MOD, () -> controller.navigate(s)));
+        }
+
+        JMenu help = menu("Help");
+        help.add(item("Keyboard shortcuts", KeyEvent.VK_SLASH, MOD, controller::showShortcuts));
+        help.add(item("About Sturge", 0, 0, controller::showAbout));
+
+        bar.add(file);
+        bar.add(subject);
+        bar.add(study);
+        bar.add(reports);
+        bar.add(help);
+        return bar;
+    }
+
+    /**
+     * No mnemonics on purpose: Metal underlines them permanently, which is visual noise.
+     * Every command has an accelerator instead, and F10 still opens the menu bar.
+     */
+    private static JMenu menu(String name) {
+        return new JMenu(name);
+    }
+
+    /** Builds a menu item from an {@link Action}, so the same action can later back a button too. */
+    private static JMenuItem item(String name, int key, int modifiers, Runnable run) {
+        Action a = new AbstractAction(name) {
+            @Override public void actionPerformed(ActionEvent e) { run.run(); }
+        };
+        if (key != 0) a.putValue(Action.ACCELERATOR_KEY, KeyStroke.getKeyStroke(key, modifiers));
+        return new JMenuItem(a);
+    }
+
+    // ------------------------------------------------------- called by controller
+
+    public void show(Screen screen) {
+        cards.show(content, screen.name());
+        sidebar.select(screen);
+    }
+
+    /** Re-reads the model into every visible part of the window. */
+    public void refresh() {
+        LocalDate day = controller.today();
+        StudyLibrary lib = controller.getLibrary();
+        sidebar.refresh(day);
+        today.refresh();
+        int subjects = lib.getSubjects().size();
+        int cardsTotal = lib.getAllCards().size();
+        status.setSummary(subjects == 0 ? "Empty library"
+                : subjects + (subjects == 1 ? " subject" : " subjects") + "  ·  " + cardsTotal + " cards  ·  SM-2");
+    }
+
+    public void flash(String message) {
+        status.flash(message);
+    }
+
+    public void showShortcuts() {
+        String mod = MOD == InputEvent.META_DOWN_MASK ? "⌘" : "Ctrl+";
+        String text = String.join("\n",
+                mod + "Enter    Start review",
+                mod + "N        New subject",
+                mod + "T        New topic",
+                mod + "Shift+N  New flashcard",
+                mod + "1 – 5    Switch screen",
+                "1 – 4         Rate a card: Again, Hard, Good, Easy",
+                "Space         Reveal the answer");
+        JOptionPane.showMessageDialog(this, text, "Keyboard shortcuts", JOptionPane.PLAIN_MESSAGE);
+    }
+
+    public void showAbout() {
+        JOptionPane.showMessageDialog(this,
+                "Sturge 0.1\nStudy planner and spaced-repetition engine.\nBME Java homework, 2026.",
+                "About Sturge", JOptionPane.PLAIN_MESSAGE);
+    }
+}
