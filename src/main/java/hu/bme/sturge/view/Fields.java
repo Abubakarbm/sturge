@@ -1,13 +1,13 @@
 package hu.bme.sturge.view;
 
 import javax.swing.BorderFactory;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.ScrollPaneConstants;
-import javax.swing.text.JTextComponent;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Component;
@@ -71,11 +71,35 @@ public final class Fields {
         return new Frame(scroll, area, true);
     }
 
+    /**
+     * A combo box in the same style as the text fields. Its look comes from
+     * {@link FlatComboBoxUI}; its border is the shared {@link Frame}.
+     */
+    @SafeVarargs
+    public static <T> JComboBox<T> comboBox(T... items) {
+        JComboBox<T> c = new JComboBox<>(items);
+        c.setUI(new FlatComboBoxUI());
+        c.setRenderer(FlatComboBoxUI.rowRenderer());
+        c.setFont(Theme.sans(Theme.BODY));
+        c.setOpaque(false);
+        c.setBorder(BorderFactory.createEmptyBorder());
+        c.setMaximumRowCount(12);
+        return c;
+    }
+
+    /** Wraps a combo box in its frame. Less right padding: the chevron needs the room. */
+    public static Frame frame(JComboBox<?> combo) {
+        Frame f = new Frame(combo, combo, false);
+        f.setBorder(BorderFactory.createEmptyBorder(3, 10, 3, 4));
+        f.setMaximumSize(new Dimension(Integer.MAX_VALUE, f.getPreferredSize().height));
+        return f;
+    }
+
     /** The rounded box around an input. */
     public static final class Frame extends JPanel {
         private boolean focused;
 
-        Frame(JComponent content, JTextComponent focusSource, boolean multiline) {
+        Frame(JComponent content, JComponent focusSource, boolean multiline) {
             super(new BorderLayout());
             setOpaque(false);
             setAlignmentX(Component.LEFT_ALIGNMENT);

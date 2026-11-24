@@ -3,6 +3,7 @@ package hu.bme.sturge.view;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
@@ -47,6 +48,7 @@ public class FormDialog extends JDialog {
     private final FlatButton primary;
     private final FlatButton cancel = new FlatButton("Cancel", FlatButton.Kind.QUIET);
     private final List<JTextComponent> inputs = new ArrayList<>();
+    private JComponent firstInput; // receives the keyboard focus when the dialog opens
 
     private Supplier<String> submit = () -> null;
     private boolean repeat;
@@ -115,6 +117,7 @@ public class FormDialog extends JDialog {
         f.setColumns(28);
         addLabelled(label, Fields.frame(f));
         inputs.add(f);
+        if (firstInput == null) firstInput = f;
         return f;
     }
 
@@ -122,6 +125,7 @@ public class FormDialog extends JDialog {
         JTextArea a = Fields.textArea(value, rows);
         addLabelled(label, Fields.frame(a));
         inputs.add(a);
+        if (firstInput == null) firstInput = a;
         return a;
     }
 
@@ -132,8 +136,18 @@ public class FormDialog extends JDialog {
         fields.add(l);
     }
 
+    /** A labelled combo box, preset to {@code selected} (which may be null for the first item). */
+    @SafeVarargs
+    public final <T> JComboBox<T> addCombo(String label, T selected, T... items) {
+        JComboBox<T> c = Fields.comboBox(items);
+        if (selected != null) c.setSelectedItem(selected);
+        addLabelled(label, Fields.frame(c));
+        if (firstInput == null) firstInput = c;
+        return c;
+    }
+
     private void addLabelled(String label, JComponent input) {
-        if (!inputs.isEmpty()) fields.add(Box.createVerticalStrut(4 * Theme.U));
+        if (fields.getComponentCount() > 0) fields.add(Box.createVerticalStrut(4 * Theme.U));
         JLabel l = Page.label(label, Theme.SMALL, Theme.Weight.MEDIUM, Theme.INK_2);
         l.setBorder(BorderFactory.createEmptyBorder(0, 0, 6, 0));
         fields.add(l);
@@ -161,11 +175,10 @@ public class FormDialog extends JDialog {
         pack();
         setSize(Math.max(getWidth(), 460), getHeight());
         setLocationRelativeTo(getOwner());
-        if (!inputs.isEmpty()) {
-            JTextComponent first = inputs.get(0);
+        if (firstInput != null) {
             SwingUtilities.invokeLater(() -> {
-                first.requestFocusInWindow();
-                first.selectAll();
+                firstInput.requestFocusInWindow();
+                if (firstInput instanceof JTextComponent t) t.selectAll();
             });
         }
         setVisible(true); // blocks here until dispose()
