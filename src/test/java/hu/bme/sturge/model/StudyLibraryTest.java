@@ -3,6 +3,7 @@ package hu.bme.sturge.model;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
@@ -108,6 +109,43 @@ class StudyLibraryTest {
         Subject stranger = new Subject("Elsewhere");
         assertThrows(IllegalArgumentException.class, () -> lib.moveTopic(series, analysis, stranger));
         assertEquals(List.of(series), lib.getTopics(analysis), "the topic must not be lost");
+    }
+
+    private StudySession sessionAt(int hour) {
+        return new StudySession(today.atTime(hour, 0), Duration.ofMinutes(5), analysis, 3,
+                Map.of(Rating.GOOD, 3));
+    }
+
+    @Test
+    void sessionsComeBackNewestFirst() {
+        StudySession morning = sessionAt(9);
+        StudySession evening = sessionAt(20);
+        lib.addSession(morning);
+        lib.addSession(evening);
+        assertEquals(List.of(evening, morning), lib.getSessions());
+    }
+
+    @Test
+    void historyKeepsOnlyTheNewestSessions() {
+        StudySession first = sessionAt(1);
+        lib.addSession(first);
+        for (int i = 0; i < StudyLibrary.MAX_SESSIONS; i++) lib.addSession(sessionAt(2));
+        assertEquals(StudyLibrary.MAX_SESSIONS, lib.getSessions().size());
+        assertFalse(lib.getSessions().contains(first), "the oldest session was dropped");
+    }
+
+    @Test
+    void sessionKeepsTheSubjectNameAfterARename() {
+        StudySession s = sessionAt(9);
+        lib.renameSubject(analysis, "Analysis II");
+        assertEquals("Analysis 2", s.getSubjectName(), "history shows the name it had at the time");
+    }
+
+    @Test
+    void negativeSessionLengthIsRejected() {
+        assertThrows(IllegalArgumentException.class, () -> lib.setSessionLength(-5));
+        lib.setSessionLength(0);
+        assertEquals(0, lib.getSessionLength(), "0 means all due cards");
     }
 
     @Test

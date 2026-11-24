@@ -41,6 +41,18 @@ public class StudyLibrary implements Serializable {
     /** Which algorithm schedules reviews. Saved with the library, so the choice persists. */
     private SchedulerType schedulerType = SchedulerType.SM2;
 
+    /** Cards per session offered by default; 0 means "all due cards". */
+    private int sessionLength = 20;
+
+    /** How many finished sessions the history keeps; older ones are dropped first. */
+    public static final int MAX_SESSIONS = 500;
+
+    /**
+     * Finished sessions by id, oldest first. A {@code LinkedHashMap} keeps insertion order
+     * (so "newest first" is just the reverse) and still finds a session by id in O(1).
+     */
+    private final LinkedHashMap<UUID, StudySession> sessions = new LinkedHashMap<>();
+
     // --------------------------------------------------------------- settings
 
     public SchedulerType getSchedulerType() {
@@ -50,6 +62,35 @@ public class StudyLibrary implements Serializable {
     public void setSchedulerType(SchedulerType type) {
         if (type == null) throw new IllegalArgumentException("Scheduler type is required");
         this.schedulerType = type;
+    }
+
+    public int getSessionLength() {
+        return sessionLength;
+    }
+
+    public void setSessionLength(int cards) {
+        if (cards < 0) throw new IllegalArgumentException("Session length cannot be negative");
+        this.sessionLength = cards;
+    }
+
+    // ---------------------------------------------------------------- sessions
+
+    /** Records a finished session, dropping the oldest once there are more than {@link #MAX_SESSIONS}. */
+    public void addSession(StudySession session) {
+        sessions.put(session.getId(), session);
+        // The first key of a LinkedHashMap is the oldest entry, so trimming is O(1) per entry.
+        var oldest = sessions.keySet().iterator();
+        while (sessions.size() > MAX_SESSIONS) {
+            oldest.next();
+            oldest.remove();
+        }
+    }
+
+    /** All recorded sessions, newest first. */
+    public List<StudySession> getSessions() {
+        List<StudySession> list = new ArrayList<>(sessions.values());
+        Collections.reverse(list);
+        return list;
     }
 
     // ---------------------------------------------------------------- subjects
