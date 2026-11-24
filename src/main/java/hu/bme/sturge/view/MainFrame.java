@@ -1,6 +1,7 @@
 package hu.bme.sturge.view;
 
 import hu.bme.sturge.controller.AppController;
+import hu.bme.sturge.model.SchedulerType;
 import hu.bme.sturge.model.StudyItem;
 import hu.bme.sturge.model.StudyLibrary;
 
@@ -9,7 +10,9 @@ import javax.swing.Action;
 import javax.swing.JFrame;
 import javax.swing.JMenu;
 import javax.swing.JMenuBar;
+import javax.swing.ButtonGroup;
 import javax.swing.JMenuItem;
+import javax.swing.JRadioButtonMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.KeyStroke;
@@ -104,6 +107,7 @@ public class MainFrame extends JFrame {
         JMenu study = menu("Study");
         study.add(item("Start review", KeyEvent.VK_ENTER, MOD, controller::startSession));
         study.addSeparator();
+        study.add(schedulerMenu());
         study.add(item("Settings…", KeyEvent.VK_COMMA, MOD, controller::openSettings));
 
         JMenu reports = menu("Reports");
@@ -128,6 +132,25 @@ public class MainFrame extends JFrame {
      * No mnemonics on purpose: Metal underlines them permanently, which is visual noise.
      * Every command has an accelerator instead, and F10 still opens the menu bar.
      */
+    /**
+     * One radio item per algorithm. A {@link ButtonGroup} makes them mutually exclusive:
+     * selecting one deselects the others, so the menu always shows exactly one choice.
+     * Looping over {@code SchedulerType.values()} means a new algorithm appears here
+     * without touching this method.
+     */
+    private JMenu schedulerMenu() {
+        JMenu m = new JMenu("Scheduler");
+        ButtonGroup group = new ButtonGroup();
+        for (SchedulerType type : SchedulerType.values()) {
+            JRadioButtonMenuItem item = new JRadioButtonMenuItem(type.toString());
+            item.setSelected(type == controller.getLibrary().getSchedulerType());
+            item.addActionListener(e -> controller.setSchedulerType(type));
+            group.add(item);
+            m.add(item);
+        }
+        return m;
+    }
+
     private static JMenu menu(String name) {
         return new JMenu(name);
     }
@@ -170,7 +193,7 @@ public class MainFrame extends JFrame {
         int subjects = lib.getSubjects().size();
         int cardsTotal = lib.getAllCards().size();
         status.setSummary(subjects == 0 ? "Empty library"
-                : subjects + (subjects == 1 ? " subject" : " subjects") + "  ·  " + cardsTotal + " cards  ·  SM-2");
+                : subjects + (subjects == 1 ? " subject" : " subjects") + "  ·  " + cardsTotal + " cards  ·  " + controller.getScheduler().name());
     }
 
     public void flash(String message) {

@@ -2,11 +2,14 @@ package hu.bme.sturge.view;
 
 import hu.bme.sturge.controller.AppController;
 import hu.bme.sturge.model.Flashcard;
+import hu.bme.sturge.model.Rating;
 import hu.bme.sturge.model.ReviewLog;
 import hu.bme.sturge.model.StudyItem;
 import hu.bme.sturge.model.StudyLibrary;
 import hu.bme.sturge.model.Subject;
 import hu.bme.sturge.model.Topic;
+import hu.bme.sturge.scheduler.LeitnerScheduler;
+import hu.bme.sturge.scheduler.Scheduler;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -213,11 +216,26 @@ public class LibraryView extends Page {
         body.add(prose(c.getAnswer(), 15f, Theme.INK));
         body.add(Box.createVerticalStrut(10 * Theme.U));
 
+        Scheduler scheduler = controller.getScheduler();
+        boolean leitner = scheduler instanceof LeitnerScheduler;
         body.add(Page.sectionTitle("Schedule"));
         body.add(stats(
                 new String[]{cardDueText(c, today), c.getIntervalDays() == 0 ? "–" : count(c.getIntervalDays(), "day"),
-                        String.format(Locale.ROOT, "%.2f", c.getEaseFactor()), String.valueOf(c.getHistory().size())},
-                new String[]{"next review", "interval", "ease", "reviews"}));
+                        leitner ? String.valueOf(c.getLeitnerBox()) : String.format(Locale.ROOT, "%.2f", c.getEaseFactor()),
+                        String.valueOf(c.getHistory().size())},
+                new String[]{"next review", "interval", leitner ? "box" : "ease", "reviews"}));
+        body.add(Box.createVerticalStrut(10 * Theme.U));
+
+        // What each answer would do, computed with preview(): nothing is changed by looking.
+        body.add(Page.sectionTitle("If reviewed today  ·  " + scheduler.name()));
+        Rating[] ratings = Rating.values();
+        String[] intervals = new String[ratings.length];
+        String[] labels = new String[ratings.length];
+        for (int i = 0; i < ratings.length; i++) {
+            intervals[i] = count(scheduler.preview(c, ratings[i], today).intervalDays(), "day");
+            labels[i] = ratings[i].label();
+        }
+        body.add(stats(intervals, labels));
         body.add(Box.createVerticalStrut(10 * Theme.U));
 
         if (!c.getHistory().isEmpty()) {
