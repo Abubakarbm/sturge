@@ -4,6 +4,8 @@ import hu.bme.sturge.controller.AppController;
 import hu.bme.sturge.model.SchedulerType;
 import hu.bme.sturge.model.StudyItem;
 import hu.bme.sturge.model.StudyLibrary;
+import hu.bme.sturge.model.StudySession;
+import hu.bme.sturge.scheduler.ReviewSession;
 
 import javax.swing.AbstractAction;
 import javax.swing.Action;
@@ -45,6 +47,12 @@ public class MainFrame extends JFrame {
     private final JPanel content = new JPanel(cards);
     private final TodayView today;
     private final LibraryView library;
+    private final HistoryView history;
+    private final StudyView study;
+    private final Map<SchedulerType, JRadioButtonMenuItem> schedulerItems = new EnumMap<>(SchedulerType.class);
+
+    /** The study screen is a card in the same CardLayout, but not a sidebar entry. */
+    private static final String STUDY = "STUDY";
     private final Map<Screen, Page> pages = new EnumMap<>(Screen.class);
 
     public MainFrame(AppController controller) {
@@ -67,11 +75,13 @@ public class MainFrame extends JFrame {
         pages.put(Screen.LIBRARY, library);
         pages.put(Screen.DEADLINES, new PlaceholderView("Deadlines",
                 "Homework, midterms and exams, with workload warnings.", 5));
-        pages.put(Screen.HISTORY, new PlaceholderView("History",
-                "Every study session, with accuracy and time spent.", 4));
+        history = new HistoryView(controller);
+        pages.put(Screen.HISTORY, history);
         pages.put(Screen.DASHBOARD, new PlaceholderView("Dashboard",
                 "Retention forecast and the next 30 days of work.", 6));
         pages.forEach((s, p) -> content.add(p, s.name()));
+        study = new StudyView(controller);
+        content.add(study, STUDY);
         content.setBackground(Theme.PAPER);
 
         JPanel main = new JPanel(new BorderLayout());
@@ -143,6 +153,7 @@ public class MainFrame extends JFrame {
         ButtonGroup group = new ButtonGroup();
         for (SchedulerType type : SchedulerType.values()) {
             JRadioButtonMenuItem item = new JRadioButtonMenuItem(type.toString());
+            schedulerItems.put(type, item);
             item.setSelected(type == controller.getLibrary().getSchedulerType());
             item.addActionListener(e -> controller.setSchedulerType(type));
             group.add(item);
@@ -165,6 +176,23 @@ public class MainFrame extends JFrame {
     }
 
     // ------------------------------------------------------- called by controller
+
+    /** Opens the study screen on a new session. No sidebar entry is highlighted meanwhile. */
+    public void showStudy(ReviewSession session) {
+        study.start(session);
+        cards.show(content, STUDY);
+        sidebar.select(null);
+        sidebar.selectInTree(null);
+    }
+
+    public void showSummary(StudySession record) {
+        study.showSummary(record);
+    }
+
+    /** Cheap refresh during a session: only the sidebar's counts, not every screen. */
+    public void refreshCounts() {
+        sidebar.refresh(controller.today());
+    }
 
     public void show(Screen screen) {
         cards.show(content, screen.name());
@@ -190,6 +218,9 @@ public class MainFrame extends JFrame {
         sidebar.refresh(day);
         today.refresh();
         library.refresh();
+        history.refresh();
+        // The algorithm can also change from Settings, so the radio items follow the model.
+        schedulerItems.get(lib.getSchedulerType()).setSelected(true);
         int subjects = lib.getSubjects().size();
         int cardsTotal = lib.getAllCards().size();
         status.setSummary(subjects == 0 ? "Empty library"
@@ -209,7 +240,8 @@ public class MainFrame extends JFrame {
                 mod + "Shift+N  New flashcard",
                 mod + "1 – 5    Switch screen",
                 "1 – 4         Rate a card: Again, Hard, Good, Easy",
-                "Space         Reveal the answer");
+                "Space         Reveal the answer",
+                "Esc           End the session (answers so far are kept)");
         JOptionPane.showMessageDialog(this, text, "Keyboard shortcuts", JOptionPane.PLAIN_MESSAGE);
     }
 
