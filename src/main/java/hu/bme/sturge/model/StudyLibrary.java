@@ -38,6 +38,20 @@ public class StudyLibrary implements Serializable {
     /** Calendar of deadlines, sorted by date so range queries are cheap ({@code subMap}). */
     private final TreeMap<LocalDate, List<Deadline>> calendar = new TreeMap<>();
 
+    /** Which algorithm schedules reviews. Saved with the library, so the choice persists. */
+    private SchedulerType schedulerType = SchedulerType.SM2;
+
+    // --------------------------------------------------------------- settings
+
+    public SchedulerType getSchedulerType() {
+        return schedulerType;
+    }
+
+    public void setSchedulerType(SchedulerType type) {
+        if (type == null) throw new IllegalArgumentException("Scheduler type is required");
+        this.schedulerType = type;
+    }
+
     // ---------------------------------------------------------------- subjects
 
     public Subject addSubject(String name) {

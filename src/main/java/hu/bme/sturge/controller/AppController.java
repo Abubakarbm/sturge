@@ -2,9 +2,12 @@ package hu.bme.sturge.controller;
 
 import hu.bme.sturge.model.Flashcard;
 import hu.bme.sturge.model.StudyItem;
+import hu.bme.sturge.model.SchedulerType;
 import hu.bme.sturge.model.StudyLibrary;
 import hu.bme.sturge.model.Subject;
 import hu.bme.sturge.model.Topic;
+import hu.bme.sturge.scheduler.ReviewQueue;
+import hu.bme.sturge.scheduler.Scheduler;
 import hu.bme.sturge.view.FlatButton;
 import hu.bme.sturge.view.FormDialog;
 import hu.bme.sturge.view.LibraryTreeModel;
@@ -35,12 +38,16 @@ public class AppController {
     private final LibraryTreeModel treeModel;
     private MainFrame frame;
 
+    /** The active algorithm. Always matches {@code library.getSchedulerType()}. */
+    private Scheduler scheduler;
+
     /** What the student is looking at in the library: a subject, topic, card, or nothing. */
     private StudyItem selection;
 
     public AppController(StudyLibrary library) {
         this.library = library;
         this.treeModel = new LibraryTreeModel(library);
+        this.scheduler = Scheduler.of(library.getSchedulerType());
     }
 
     /** Two-step wiring: the frame needs the controller to build its menus, and vice versa. */
@@ -258,6 +265,28 @@ public class AppController {
     }
 
     // --------------------------------------------------------------- study
+
+    public Scheduler getScheduler() {
+        return scheduler;
+    }
+
+    /**
+     * Switches algorithm. This is the whole of the Strategy pattern's payoff: one assignment,
+     * and every later review uses the new rules. Cards keep their state, so switching back
+     * and forth loses nothing; each algorithm reads the fields it needs.
+     */
+    public void setSchedulerType(SchedulerType type) {
+        if (type == library.getSchedulerType()) return;
+        library.setSchedulerType(type);
+        scheduler = Scheduler.of(type);
+        changed("Scheduling with " + scheduler.name());
+        if (selection != null) select(selection); // a shown card's interval previews change
+    }
+
+    /** The cards due today, most urgent first. Phase 4's study session consumes it. */
+    public ReviewQueue dueQueue(Subject subject) {
+        return ReviewQueue.build(library, today(), subject);
+    }
 
     public void startSession() { notYet("Study sessions", 4); }
     public void openSettings() { notYet("Settings", 4); }
