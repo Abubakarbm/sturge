@@ -6,10 +6,14 @@ import hu.bme.sturge.model.Flashcard;
 import hu.bme.sturge.model.Rating;
 import hu.bme.sturge.model.ReviewLog;
 import hu.bme.sturge.model.StudyLibrary;
+import hu.bme.sturge.model.StudySession;
 import hu.bme.sturge.model.Subject;
 import hu.bme.sturge.model.Topic;
 
+import java.time.Duration;
 import java.time.LocalDate;
+import java.util.EnumMap;
+import java.util.Map;
 
 /** A small, believable library for demos and screenshots (run the app with {@code --demo}). */
 final class SampleData {
@@ -69,7 +73,38 @@ final class SampleData {
         fin.coverTopic(swing);
         lib.addDeadline(fin);
 
+        addSessions(lib, today);
         return lib;
+    }
+
+    /**
+     * Two weeks of past sessions for the History screen. Fixed numbers rather than random
+     * ones, so the demo looks the same every time it runs.
+     */
+    private static void addSessions(StudyLibrary lib, LocalDate today) {
+        Subject[] subjects = lib.getSubjects().toArray(Subject[]::new);
+        int[][] rows = {
+                // days ago, hour, subject (-1 = all), minutes, again, hard, good, easy
+                {13, 18, 0, 14, 4, 6, 18, 2},
+                {12, 9, 1, 8, 1, 3, 12, 4},
+                {10, 20, -1, 22, 9, 8, 24, 3},
+                {9, 17, 2, 6, 3, 2, 7, 0},
+                {7, 19, 0, 18, 5, 7, 21, 5},
+                {6, 8, 3, 11, 2, 4, 13, 3},
+                {4, 21, -1, 25, 6, 9, 30, 8},
+                {3, 18, 1, 9, 1, 2, 14, 6},
+                {1, 19, 0, 16, 3, 5, 19, 6},
+        };
+        for (int[] r : rows) {
+            Map<Rating, Integer> counts = new EnumMap<>(Rating.class);
+            counts.put(Rating.AGAIN, r[4]);
+            counts.put(Rating.HARD, r[5]);
+            counts.put(Rating.GOOD, r[6]);
+            counts.put(Rating.EASY, r[7]);
+            int cards = r[5] + r[6] + r[7]; // every card is finished once; Again answers are repeats
+            lib.addSession(new StudySession(today.minusDays(r[0]).atTime(r[1], 10),
+                    Duration.ofMinutes(r[3]).plusSeconds(25), r[2] < 0 ? null : subjects[r[2]], cards, counts));
+        }
     }
 
     /** A topic with {@code total} cards: {@code due} due today, of which {@code fresh} never reviewed. */

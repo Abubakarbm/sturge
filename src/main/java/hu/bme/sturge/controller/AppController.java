@@ -1,12 +1,15 @@
 package hu.bme.sturge.controller;
 
 import hu.bme.sturge.model.Flashcard;
+import hu.bme.sturge.model.Rating;
 import hu.bme.sturge.model.StudyItem;
 import hu.bme.sturge.model.SchedulerType;
 import hu.bme.sturge.model.StudyLibrary;
+import hu.bme.sturge.model.StudySession;
 import hu.bme.sturge.model.Subject;
 import hu.bme.sturge.model.Topic;
 import hu.bme.sturge.scheduler.ReviewQueue;
+import hu.bme.sturge.scheduler.ReviewSession;
 import hu.bme.sturge.scheduler.Scheduler;
 import hu.bme.sturge.view.FlatButton;
 import hu.bme.sturge.view.FormDialog;
@@ -14,9 +17,12 @@ import hu.bme.sturge.view.LibraryTreeModel;
 import hu.bme.sturge.view.MainFrame;
 import hu.bme.sturge.view.Screen;
 
+import javax.swing.JComboBox;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
 
@@ -73,6 +79,7 @@ public class AppController {
     // ------------------------------------------------------------ navigation
 
     public void navigate(Screen screen) {
+        leaveSession();
         if (screen == Screen.LIBRARY) {
             select(null); // the Library entry always opens the overview
         } else {
@@ -83,6 +90,7 @@ public class AppController {
 
     /** Shows {@code item} on the Library screen and highlights it in the tree. */
     public void select(StudyItem item) {
+        leaveSession();
         selection = item;
         frame.showInLibrary(item);
     }
@@ -288,8 +296,119 @@ public class AppController {
         return ReviewQueue.build(library, today(), subject);
     }
 
-    public void startSession() { notYet("Study sessions", 4); }
-    public void openSettings() { notYet("Settings", 4); }
+    /** The session in progress, or {@code null}. At most one runs at a time. */
+    private ReviewSession session;
+
+    /** A subject choice in the start dialog; {@code null} subject means all subjects. */
+    private record SubjectChoice(Subject subject, String label) {
+        @Override public String toString() { return label; }
+    }
+
+    /** A session length choice; 0 means every due card. */
+    private record LengthChoice(int cards) {
+        @Override public String toString() { return cards == 0 ? "All due cards" : cards + " cards"; }
+    }
+
+    private static final LengthChoice[] LENGTHS = {
+            new LengthChoice(10), new LengthChoice(20), new LengthChoice(50), new LengthChoice(0)};
+
+    /**
+     * Use case UC3. Asks which subject and how many cards (two combo boxes, both preset
+     * so Enter starts at once), builds the queue and hands the session to the study screen.
+     */
+    public void startSession() {
+        if (session != null) return;
+        LocalDate day = today();
+        if (library.getDueCards(day).isEmpty()) {
+            frame.flash("Nothing is due today.");
+            return;
+        }
+
+        List<SubjectChoice> subjects = new ArrayList<>();
+        subjects.add(new SubjectChoice(null, "All subjects  \u00b7  " + library.getDueCards(day).size() + " due"));
+        SubjectChoice preset = subjects.get(0);
+        Subject selected = subjectOfSelection();
+        for (Subject s : library.getSubjects()) {
+            long due = library.getCards(s).stream().filter(c -> c.isDue(day)).count();
+            if (due == 0) continue;
+            SubjectChoice choice = new SubjectChoice(s, s.getName() + "  \u00b7  " + due + " due");
+            subjects.add(choice);
+            if (s.equals(selected)) preset = choice;
+        }
+
+        FormDialog d = new FormDialog(frame, "Start review", "Start");
+        JComboBox<SubjectChoice> subject = d.addCombo("Subject", preset, subjects.toArray(SubjectChoice[]::new));
+        JComboBox<LengthChoice> length = d.addCombo("Session length",
+                new LengthChoice(library.getSessionLength()), LENGTHS);
+        if (d.open(() -> null) == 0) return;
+
+        Subject chosen = ((SubjectChoice) subject.getSelectedItem()).subject();
+        int cards = ((LengthChoice) length.getSelectedItem()).cards();
+        session = new ReviewSession(ReviewQueue.build(library, day, chosen), scheduler, day, cards,
+                chosen, LocalDateTime.now());
+        selection = null;
+        frame.showStudy(session);
+    }
+
+    /** UC5: one answer. The session reschedules the card; the screen shows what comes next. */
+    public void rate(Rating rating) {
+        if (session == null) return;
+        session.rate(rating);
+        if (session.isFinished()) finishSession();
+        else frame.refreshCounts(); // the sidebar's due count goes down as you study
+    }
+
+    /** Esc or "End session": stop now, keeping every answer given so far. */
+    public void endSession() {
+        if (session != null) finishSession();
+    }
+
+    /** Closes the summary and returns to Today. */
+    public void closeSummary() {
+        frame.show(Screen.TODAY);
+    }
+
+    private void finishSession() {
+        StudySession record = session.toRecord(LocalDateTime.now());
+        session = null;
+        if (record.getReviews() == 0) {          // ended before answering anything
+            frame.show(Screen.TODAY);
+            return;
+        }
+        library.addSession(record);
+        frame.refresh();
+        frame.showSummary(record);
+    }
+
+    /** Leaving the study screen by navigating elsewhere ends the session quietly. */
+    private void leaveSession() {
+        if (session == null) return;
+        StudySession record = session.toRecord(LocalDateTime.now());
+        session = null;
+        if (record.getReviews() > 0) {
+            library.addSession(record);
+            frame.refresh();
+            frame.flash("Session saved: " + record.getReviews() + " answers");
+        }
+    }
+
+    public boolean isStudying() {
+        return session != null;
+    }
+
+    /** UC13. Algorithm and default session length, both as combo boxes. */
+    public void openSettings() {
+        FormDialog d = new FormDialog(frame, "Settings", "Save");
+        JComboBox<SchedulerType> algorithm = d.addCombo("Scheduling algorithm",
+                library.getSchedulerType(), SchedulerType.values());
+        JComboBox<LengthChoice> length = d.addCombo("Default session length",
+                new LengthChoice(library.getSessionLength()), LENGTHS);
+        if (d.open(() -> null) == 0) return;
+        library.setSessionLength(((LengthChoice) length.getSelectedItem()).cards());
+        SchedulerType type = (SchedulerType) algorithm.getSelectedItem();
+        if (type != library.getSchedulerType()) setSchedulerType(type); // also refreshes
+        else changed("Settings saved");
+    }
 
     // ---------------------------------------------------------------- file
 
