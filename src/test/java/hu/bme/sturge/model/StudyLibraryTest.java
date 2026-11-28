@@ -149,6 +149,24 @@ class StudyLibraryTest {
     }
 
     @Test
+    void dailyLimitMustBeARealNumberOfHours() {
+        assertThrows(IllegalArgumentException.class, () -> lib.setDailyLimitHours(0));
+        assertThrows(IllegalArgumentException.class, () -> lib.setDailyLimitHours(25));
+        lib.setDailyLimitHours(5.5);
+        assertEquals(5.5, lib.getDailyLimitHours(), 1e-9);
+    }
+
+    @Test
+    void coverOnlyReplacesTheTopicsOfADeadline() {
+        Topic other = lib.addTopic(analysis, "Taylor series");
+        Deadline d = new Deadline("Midterm", DeadlineType.MIDTERM, today.plusDays(5), 8);
+        d.coverTopic(series);
+        d.coverOnly(List.of(other));
+        assertFalse(d.covers(series));
+        assertTrue(d.covers(other));
+    }
+
+    @Test
     void onlyCardsDueTodayOrEarlierAreDue() {
         Flashcard a = series.addCard("Radius of convergence?", "1 / limsup |a_n|^(1/n)");
         Flashcard b = series.addCard("Taylor series of e^x?", "Σ x^n / n!");

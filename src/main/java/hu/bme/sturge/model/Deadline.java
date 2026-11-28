@@ -1,6 +1,7 @@
 package hu.bme.sturge.model;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
@@ -71,6 +72,12 @@ public class Deadline extends StudyItem implements Schedulable {
 
     public void uncoverTopic(Topic topic) {
         topicIds.remove(topic.getId());
+    }
+
+    /** Replaces the covered topics with exactly {@code topics} (used when a deadline is edited). */
+    public void coverOnly(Collection<Topic> topics) {
+        topicIds.clear();
+        topics.forEach(this::coverTopic);
     }
 
     public boolean covers(Topic topic) {
