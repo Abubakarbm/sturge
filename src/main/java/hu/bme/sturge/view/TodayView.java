@@ -5,6 +5,7 @@ import hu.bme.sturge.model.Deadline;
 import hu.bme.sturge.model.Flashcard;
 import hu.bme.sturge.model.StudyLibrary;
 import hu.bme.sturge.model.Subject;
+import hu.bme.sturge.scheduler.DeadlineAnalyzer;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -12,6 +13,7 @@ import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import java.awt.BorderLayout;
+import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
@@ -20,6 +22,8 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Insets;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -73,6 +77,11 @@ public class TodayView extends Page {
         body.add(stats(
                 new String[]{String.valueOf(due.size()), String.valueOf(fresh), String.valueOf(soon.size())},
                 new String[]{"cards due", "of them new", "deadlines in 14 days"}));
+        int warnings = controller.conflicts().size();
+        if (warnings > 0) {
+            body.add(Box.createVerticalStrut(6 * Theme.U));
+            body.add(warningLink(warnings));
+        }
         body.add(Box.createVerticalStrut(12 * Theme.U));
         body.add(columns(upcoming(lib, today), dueBySubject(lib, today)));
         body.revalidate();
@@ -261,6 +270,47 @@ public class TodayView extends Page {
             while (s.length() > 1 && fm.stringWidth(s + "…") > max) s = s.substring(0, s.length() - 1);
             return s + "…";
         }
+    }
+
+    // ----------------------------------------------------------- warnings
+
+    /** "● 2 workload warnings in the next 30 days. See Deadlines": one line, clickable. */
+    private JComponent warningLink(int count) {
+        String text = count + (count == 1 ? " workload warning" : " workload warnings") + " in the next "
+                + DeadlineAnalyzer.HORIZON_DAYS + " days.";
+        JComponent line = new JComponent() {
+            private boolean hover;
+            {
+                setAlignmentX(LEFT_ALIGNMENT);
+                setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+                addMouseListener(new MouseAdapter() {
+                    @Override public void mouseEntered(MouseEvent e) { hover = true; repaint(); }
+                    @Override public void mouseExited(MouseEvent e) { hover = false; repaint(); }
+                    @Override public void mouseClicked(MouseEvent e) { controller.navigate(Screen.DEADLINES); }
+                });
+            }
+
+            @Override public Dimension getPreferredSize() { return new Dimension(400, 24); }
+            @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, 24); }
+
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = Theme.smooth(g);
+                g2.setColor(Theme.WARN);
+                g2.fillOval(1, 8, 7, 7);
+                g2.setFont(Theme.sans(Theme.Weight.MEDIUM, Theme.BODY));
+                FontMetrics fm = g2.getFontMetrics();
+                g2.setColor(Theme.INK);
+                g2.drawString(text, 18, 16);
+                int x = 18 + fm.stringWidth(text) + 8;
+                g2.setFont(Theme.sans(Theme.BODY));
+                g2.setColor(hover ? Theme.INK : Theme.INK_2);
+                g2.drawString("See Deadlines", x, 16);
+                if (hover) g2.fillRect(x, 18, g2.getFontMetrics().stringWidth("See Deadlines"), 1);
+                g2.dispose();
+            }
+        };
+        return line;
     }
 
     // --------------------------------------------------------- empty state

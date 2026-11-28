@@ -1,5 +1,7 @@
 package hu.bme.sturge.controller;
 
+import hu.bme.sturge.model.Deadline;
+import hu.bme.sturge.model.DeadlineType;
 import hu.bme.sturge.model.Flashcard;
 import hu.bme.sturge.model.Rating;
 import hu.bme.sturge.model.StudyItem;
@@ -8,6 +10,8 @@ import hu.bme.sturge.model.StudyLibrary;
 import hu.bme.sturge.model.StudySession;
 import hu.bme.sturge.model.Subject;
 import hu.bme.sturge.model.Topic;
+import hu.bme.sturge.scheduler.Conflict;
+import hu.bme.sturge.scheduler.DeadlineAnalyzer;
 import hu.bme.sturge.scheduler.ReviewQueue;
 import hu.bme.sturge.scheduler.ReviewSession;
 import hu.bme.sturge.scheduler.Scheduler;
@@ -16,6 +20,7 @@ import hu.bme.sturge.view.FormDialog;
 import hu.bme.sturge.view.LibraryTreeModel;
 import hu.bme.sturge.view.MainFrame;
 import hu.bme.sturge.view.Screen;
+import hu.bme.sturge.view.TopicPicker;
 
 import javax.swing.JComboBox;
 import javax.swing.JTextArea;
@@ -23,7 +28,11 @@ import javax.swing.JTextField;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
@@ -61,6 +70,9 @@ public class AppController {
         this.frame = frame;
         frame.refresh();
         frame.show(Screen.TODAY);
+        // UC7 also runs at start-up: a quiet note, not a dialog, so opening the app is never blocked.
+        int n = conflicts().size();
+        if (n > 0) frame.flash(n + (n == 1 ? " workload warning" : " workload warnings") + ". See Deadlines.");
     }
 
     public StudyLibrary getLibrary() {
@@ -194,6 +206,7 @@ public class AppController {
 
     public void renameSelected() {
         if (selection == null) frame.flash("Select something in the library first.");
+        else if (selection instanceof Deadline d) editDeadline(d);
         else rename(selection);
     }
 
@@ -269,7 +282,123 @@ public class AppController {
             treeModel.removeAndFire(parent, c, () -> library.removeCard(c));
             changed("Card deleted");
             select(parent);
+        } else if (item instanceof Deadline d) {
+            if (!confirm("Delete " + d.getName() + "?", "This cannot be undone.", "Delete")) return;
+            library.removeDeadline(d);
+            selection = null;
+            changed("Deleted " + d.getName());
         }
+    }
+
+    // ------------------------------------------------------------ deadlines
+
+    /** The type choices for the deadline dialog, in the order they appear. */
+    private static final DeadlineType[] TYPES = DeadlineType.values();
+
+    /** UC6: a new deadline, due in a week unless the student says otherwise. */
+    public void newDeadline() {
+        Deadline[] created = new Deadline[1];
+        if (!deadlineDialog("New deadline", "Create", null, (title, type, due, hours, topics) -> {
+            if (due.isBefore(today())) throw new IllegalArgumentException("The due date is in the past");
+            Deadline d = new Deadline(title, type, due, hours);
+            d.coverOnly(topics);
+            library.addDeadline(d);
+            created[0] = d;
+        })) return;
+        changed("Added " + created[0].getName());
+        frame.show(Screen.DEADLINES);
+        warnAbout(created[0]);
+    }
+
+    /** UC6: change an existing deadline. Moving it goes through the library so the calendar stays sorted. */
+    public void editDeadline(Deadline d) {
+        LocalDate before = d.getDueDate();
+        if (!deadlineDialog("Edit deadline", "Save", d, (title, type, due, hours, topics) -> {
+            // A deadline already past may keep its date; only moving it into the past is refused.
+            if (!due.equals(before) && due.isBefore(today())) {
+                throw new IllegalArgumentException("The due date is in the past");
+            }
+            Deadline probe = new Deadline(title, type, due, hours); // validates every field first,
+            d.setName(probe.getName());                               // so a bad value changes nothing
+            d.setType(type);
+            d.setEffortHours(hours);
+            d.coverOnly(topics);
+            if (!due.equals(before)) library.rescheduleDeadline(d, due);
+        })) return;
+        changed("Saved " + d.getName());
+        warnAbout(d);
+    }
+
+    /** What the deadline dialog hands back once its fields have been parsed. */
+    @FunctionalInterface
+    private interface DeadlineChange {
+        void apply(String title, DeadlineType type, LocalDate due, double hours, List<Topic> topics);
+    }
+
+    /**
+     * The shared dialog for new and edit. Typed text is parsed by {@link DateInput}; any rule
+     * broken (here or in the model) becomes a message under the fields, and the dialog stays open.
+     *
+     * @return true if the change was applied
+     */
+    private boolean deadlineDialog(String heading, String action, Deadline existing, DeadlineChange change) {
+        FormDialog dlg = new FormDialog(frame, heading, action);
+        JTextField title = dlg.addField("Title", existing == null ? "" : existing.getName());
+        JComboBox<DeadlineType> type = dlg.addCombo("Type",
+                existing == null ? DeadlineType.HOMEWORK : existing.getType(), TYPES);
+        JTextField due = dlg.addField("Due date (YYYY-MM-DD)",
+                (existing == null ? today().plusDays(7) : existing.getDueDate()).toString());
+        JTextField hours = dlg.addField("Estimated effort (hours)",
+                existing == null ? "3" : trimHours(existing.getEffortHours()));
+        TopicPicker topics = dlg.addTopicPicker("Topics it covers (click to tick)",
+                new TopicPicker(library, existing == null ? Set.of() : existing.getTopicIds()));
+        return dlg.open(attempt(() -> change.apply(title.getText(), (DeadlineType) type.getSelectedItem(),
+                DateInput.parseDate(due.getText()), DateInput.parseHours(hours.getText()),
+                topics.chosenTopics()))) > 0;
+    }
+
+    /** UC7 after a change: if the deadline is now part of a conflict, say so once, in a dialog. */
+    private void warnAbout(Deadline d) {
+        List<Conflict> mine = conflicts().stream().filter(c -> c.involves(d)).toList();
+        if (mine.isEmpty()) return;
+        FormDialog w = new FormDialog(frame, mine.size() == 1 ? "Workload warning" : mine.size() + " workload warnings", "OK");
+        for (Conflict c : mine) w.addMessage(c.describe(library.getDailyLimitHours()));
+        w.hideCancel();
+        w.open(() -> null);
+    }
+
+    /** Ticking the box in the table. Cheap to undo, so no confirmation. */
+    public void toggleCompleted(Deadline d) {
+        d.setCompleted(!d.isCompleted());
+        changed(d.isCompleted() ? "Marked " + d.getName() + " as done" : "Reopened " + d.getName());
+    }
+
+    /** A row selected in the Deadlines table becomes the target of Rename (F2) and Delete. */
+    public void selectDeadline(Deadline d) {
+        selection = d;
+    }
+
+    /** Current workload warnings, for the Deadlines screen, Today and the start-up note. */
+    public List<Conflict> conflicts() {
+        return DeadlineAnalyzer.findConflicts(library, today(), library.getDailyLimitHours());
+    }
+
+    /** "Analysis 2 · Power series, Multivariable limits": topics grouped under their subject. */
+    public String topicLabel(Deadline d) {
+        Map<String, List<String>> bySubject = new LinkedHashMap<>();
+        for (UUID id : d.getTopicIds()) {
+            library.findTopic(id).ifPresent(t -> bySubject
+                    .computeIfAbsent(library.subjectOf(t).map(Subject::getName).orElse("?"), k -> new ArrayList<>())
+                    .add(t.getName()));
+        }
+        if (bySubject.isEmpty()) return "\u2013";
+        List<String> parts = new ArrayList<>();
+        bySubject.forEach((subject, names) -> parts.add(subject + "  \u00b7  " + String.join(", ", names)));
+        return String.join(";  ", parts);
+    }
+
+    private static String trimHours(double h) {
+        return h == Math.rint(h) ? String.valueOf((long) h) : String.valueOf(h);
     }
 
     // --------------------------------------------------------------- study
@@ -305,6 +434,15 @@ public class AppController {
     }
 
     /** A session length choice; 0 means every due card. */
+    /** A daily limit choice in Settings. */
+    private record HoursChoice(double hours) {
+        @Override public String toString() { return trimHours(hours) + " hours a day"; }
+    }
+
+    private static final HoursChoice[] LIMITS = {
+            new HoursChoice(2), new HoursChoice(3), new HoursChoice(4), new HoursChoice(5),
+            new HoursChoice(6), new HoursChoice(8)};
+
     private record LengthChoice(int cards) {
         @Override public String toString() { return cards == 0 ? "All due cards" : cards + " cards"; }
     }
@@ -403,8 +541,11 @@ public class AppController {
                 library.getSchedulerType(), SchedulerType.values());
         JComboBox<LengthChoice> length = d.addCombo("Default session length",
                 new LengthChoice(library.getSessionLength()), LENGTHS);
+        JComboBox<HoursChoice> limit = d.addCombo("Daily study limit (for workload warnings)",
+                new HoursChoice(library.getDailyLimitHours()), LIMITS);
         if (d.open(() -> null) == 0) return;
         library.setSessionLength(((LengthChoice) length.getSelectedItem()).cards());
+        library.setDailyLimitHours(((HoursChoice) limit.getSelectedItem()).hours());
         SchedulerType type = (SchedulerType) algorithm.getSelectedItem();
         if (type != library.getSchedulerType()) setSchedulerType(type); // also refreshes
         else changed("Settings saved");
