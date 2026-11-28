@@ -48,6 +48,7 @@ public class MainFrame extends JFrame {
     private final TodayView today;
     private final LibraryView library;
     private final HistoryView history;
+    private final DeadlinesView deadlines;
     private final StudyView study;
     private final Map<SchedulerType, JRadioButtonMenuItem> schedulerItems = new EnumMap<>(SchedulerType.class);
 
@@ -73,8 +74,8 @@ public class MainFrame extends JFrame {
         pages.put(Screen.TODAY, today);
         library = new LibraryView(controller);
         pages.put(Screen.LIBRARY, library);
-        pages.put(Screen.DEADLINES, new PlaceholderView("Deadlines",
-                "Homework, midterms and exams, with workload warnings.", 5));
+        deadlines = new DeadlinesView(controller);
+        pages.put(Screen.DEADLINES, deadlines);
         history = new HistoryView(controller);
         pages.put(Screen.HISTORY, history);
         pages.put(Screen.DASHBOARD, new PlaceholderView("Dashboard",
@@ -110,6 +111,7 @@ public class MainFrame extends JFrame {
         subject.add(item("New subject", KeyEvent.VK_N, MOD, controller::newSubject));
         subject.add(item("New topic", KeyEvent.VK_T, MOD, controller::newTopic));
         subject.add(item("New flashcard", KeyEvent.VK_N, MOD | InputEvent.SHIFT_DOWN_MASK, controller::newFlashcard));
+        subject.add(item("New deadline\u2026", KeyEvent.VK_D, MOD, controller::newDeadline));
         subject.addSeparator();
         subject.add(item("Rename…", KeyEvent.VK_F2, 0, controller::renameSelected));
         subject.add(item("Delete…", KeyEvent.VK_DELETE, 0, controller::deleteSelected));
@@ -219,6 +221,7 @@ public class MainFrame extends JFrame {
         today.refresh();
         library.refresh();
         history.refresh();
+        deadlines.refresh();
         // The algorithm can also change from Settings, so the radio items follow the model.
         schedulerItems.get(lib.getSchedulerType()).setSelected(true);
         int subjects = lib.getSubjects().size();

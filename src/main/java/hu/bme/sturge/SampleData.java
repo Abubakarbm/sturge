@@ -52,7 +52,7 @@ final class SampleData {
         Topic cond = topic(lib, prob, "Conditional probability", 10, today, 4, 1);
         topic(lib, prob, "Discrete distributions", 13, today, 2, 2);
 
-        Deadline mid = new Deadline("Analysis 2 midterm", DeadlineType.MIDTERM, today.plusDays(5), 8);
+        Deadline mid = new Deadline("Analysis 2 midterm", DeadlineType.MIDTERM, today.plusDays(5), 10);
         mid.coverTopic(series);
         mid.coverTopic(multi);
         lib.addDeadline(mid);
@@ -60,6 +60,11 @@ final class SampleData {
         Deadline spec = new Deadline("Homework specification", DeadlineType.HOMEWORK, today.plusDays(2), 3);
         spec.coverTopic(swing);
         lib.addDeadline(spec);
+
+        // Two days after the specification and one before the midterm: the demo's deadline cluster.
+        Deadline quiz = new Deadline("Probability quiz", DeadlineType.OTHER, today.plusDays(4), 2);
+        quiz.coverTopic(cond);
+        lib.addDeadline(quiz);
 
         Deadline hw = new Deadline("Homework 3", DeadlineType.HOMEWORK, today.plusDays(9), 4);
         hw.coverTopic(cond);

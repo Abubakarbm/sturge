@@ -129,10 +129,22 @@ public class FormDialog extends JDialog {
         return a;
     }
 
+    /** A labelled topic checklist. */
+    public TopicPicker addTopicPicker(String label, TopicPicker picker) {
+        addLabelled(label, Fields.frame(picker));
+        return picker;
+    }
+
+    /** For dialogs that only inform (a warning): the primary button is the only one. */
+    public void hideCancel() {
+        cancel.setVisible(false);
+    }
+
     /** Plain text in the body, for confirmations. */
     public void addMessage(String text) {
         JLabel l = Page.label("<html><div style='width:320px'>" + escape(text) + "</div></html>",
                 Theme.BODY, Theme.Weight.REGULAR, Theme.INK_2);
+        if (fields.getComponentCount() > 0) fields.add(Box.createVerticalStrut(3 * Theme.U));
         fields.add(l);
     }
 

@@ -3,6 +3,7 @@ package hu.bme.sturge.view;
 import javax.swing.BorderFactory;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
+import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
@@ -92,6 +93,19 @@ public final class Fields {
         Frame f = new Frame(combo, combo, false);
         f.setBorder(BorderFactory.createEmptyBorder(3, 10, 3, 4));
         f.setMaximumSize(new Dimension(Integer.MAX_VALUE, f.getPreferredSize().height));
+        return f;
+    }
+
+    /** Wraps a list (such as a {@link TopicPicker}) in a borderless scroll pane and a frame. */
+    public static Frame frame(JList<?> list) {
+        JScrollPane scroll = new JScrollPane(list,
+                ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+                ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.setOpaque(false);
+        scroll.getViewport().setOpaque(false);
+        Frame f = new Frame(scroll, list, true);
+        f.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 4));
         return f;
     }
 

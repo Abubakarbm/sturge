@@ -44,6 +44,9 @@ public class StudyLibrary implements Serializable {
     /** Cards per session offered by default; 0 means "all due cards". */
     private int sessionLength = 20;
 
+    /** Hours of study a day the student considers manageable; days above it get a warning. */
+    private double dailyLimitHours = 4;
+
     /** How many finished sessions the history keeps; older ones are dropped first. */
     public static final int MAX_SESSIONS = 500;
 
@@ -71,6 +74,15 @@ public class StudyLibrary implements Serializable {
     public void setSessionLength(int cards) {
         if (cards < 0) throw new IllegalArgumentException("Session length cannot be negative");
         this.sessionLength = cards;
+    }
+
+    public double getDailyLimitHours() {
+        return dailyLimitHours;
+    }
+
+    public void setDailyLimitHours(double hours) {
+        if (hours <= 0 || hours > 24) throw new IllegalArgumentException("Daily limit must be between 0 and 24 hours");
+        this.dailyLimitHours = hours;
     }
 
     // ---------------------------------------------------------------- sessions

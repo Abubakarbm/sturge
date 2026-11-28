@@ -7,17 +7,14 @@ import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
-import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
-import javax.swing.ListSelectionModel;
 import javax.swing.RowFilter;
 import javax.swing.ScrollPaneConstants;
 import javax.swing.SortOrder;
 import javax.swing.SwingConstants;
 import javax.swing.table.DefaultTableCellRenderer;
-import javax.swing.table.JTableHeader;
 import javax.swing.table.TableCellRenderer;
 import javax.swing.table.TableColumnModel;
 import javax.swing.table.TableRowSorter;
@@ -101,17 +98,8 @@ public class HistoryView extends Page {
         table.setRowSorter(sorter);
         sorter.setSortKeys(List.of(new javax.swing.RowSorter.SortKey(SessionTableModel.DATE, SortOrder.DESCENDING)));
 
-        table.setRowHeight(44);
-        table.setShowVerticalLines(false);
-        table.setShowHorizontalLines(true);
-        table.setGridColor(Theme.RULE);
-        table.setIntercellSpacing(new Dimension(0, 1));
-        table.setBackground(Theme.PAPER);
-        table.setFillsViewportHeight(true);
-        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        table.setSelectionBackground(Theme.ACCENT_SOFT);
-        table.setSelectionForeground(Theme.INK);
-        table.setFocusable(false);
+        TableStyle.apply(table, c -> c == SessionTableModel.CARDS || c == SessionTableModel.ANSWERS
+                || c == SessionTableModel.TIME);
 
         // Renderers are chosen by the column's class (from getColumnClass), so one line per type.
         TextCell text = new TextCell();
@@ -120,12 +108,6 @@ public class HistoryView extends Page {
         table.setDefaultRenderer(Integer.class, text);
         table.setDefaultRenderer(Duration.class, text);
         table.setDefaultRenderer(Double.class, new AccuracyCell());
-
-        JTableHeader header = table.getTableHeader();
-        header.setDefaultRenderer(new HeaderCell());
-        header.setReorderingAllowed(false);
-        header.setBackground(Theme.PAPER);
-        header.setPreferredSize(new Dimension(0, 36));
 
         TableColumnModel cols = table.getColumnModel();
         int[] widths = {190, 220, 80, 90, 170, 90};
@@ -186,33 +168,6 @@ public class HistoryView extends Page {
     }
 
     // ----------------------------------------------------------- renderers
-
-    /** Header cells: small, medium weight, secondary ink, one hairline underneath. */
-    private static final class HeaderCell extends JLabel implements TableCellRenderer {
-        HeaderCell() {
-            setFont(Theme.sans(Theme.Weight.MEDIUM, Theme.SMALL));
-            setForeground(Theme.INK_2);
-            setOpaque(true);
-            setBackground(Theme.PAPER);
-            setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.RULE),
-                    BorderFactory.createEmptyBorder(0, 0, 0, 12)));
-        }
-
-        @Override
-        public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
-                                                       boolean focused, int row, int column) {
-            // Show which column is sorted, and which way, with a small arrow after its name.
-            String arrow = "";
-            var keys = table.getRowSorter().getSortKeys();
-            if (!keys.isEmpty() && keys.get(0).getColumn() == table.convertColumnIndexToModel(column)) {
-                arrow = keys.get(0).getSortOrder() == SortOrder.ASCENDING ? "  ↑" : "  ↓";
-            }
-            setText(value + arrow);
-            setHorizontalAlignment(isNumeric(table, column) ? SwingConstants.RIGHT : SwingConstants.LEFT);
-            return this;
-        }
-    }
 
     /** Dates, names, counts and durations, each formatted for reading. */
     private static final class TextCell extends DefaultTableCellRenderer {
