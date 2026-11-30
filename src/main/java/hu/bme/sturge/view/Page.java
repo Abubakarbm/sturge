@@ -14,6 +14,8 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FontMetrics;
+import java.awt.Graphics;
+import java.awt.GridLayout;
 import java.awt.Rectangle;
 
 /**
@@ -102,6 +104,35 @@ public class Page extends JPanel {
         JLabel l = label(text, Theme.BODY, Theme.Weight.SEMIBOLD, Theme.INK);
         l.setBorder(BorderFactory.createEmptyBorder(0, 0, 2 * Theme.U, 0));
         return l;
+    }
+
+    /**
+     * A row of headline numbers, each with a caption underneath, separated by thin rules:
+     * "87% recall today | 74% in 7 days | …". Shared by screens that open with key figures.
+     */
+    public static JComponent stats(String[] values, String[] captions, float valueSize) {
+        JPanel row = new JPanel(new GridLayout(1, values.length));
+        row.setOpaque(false);
+        row.setAlignmentX(Component.LEFT_ALIGNMENT);
+        row.setMaximumSize(new Dimension(720, (int) (valueSize * 2.4)));
+        for (int i = 0; i < values.length; i++) {
+            final boolean first = i == 0;
+            JPanel cell = new JPanel(new BorderLayout()) {
+                @Override
+                protected void paintComponent(Graphics g) {
+                    if (!first) {
+                        g.setColor(Theme.RULE);
+                        g.fillRect(0, 6, 1, getHeight() - 12);
+                    }
+                }
+            };
+            cell.setOpaque(false);
+            cell.setBorder(BorderFactory.createEmptyBorder(0, first ? 0 : 6 * Theme.U, 0, 0));
+            cell.add(label(values[i], valueSize, Theme.Weight.MEDIUM, Theme.INK), BorderLayout.CENTER);
+            cell.add(label(captions[i], Theme.BODY, Theme.Weight.REGULAR, Theme.INK_2), BorderLayout.SOUTH);
+            row.add(cell);
+        }
+        return row;
     }
 
     /** Shortens {@code s} with an ellipsis until it fits in {@code max} pixels. */

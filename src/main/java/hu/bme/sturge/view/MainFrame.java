@@ -49,6 +49,7 @@ public class MainFrame extends JFrame {
     private final LibraryView library;
     private final HistoryView history;
     private final DeadlinesView deadlines;
+    private final DashboardView dashboard;
     private final StudyView study;
     private final Map<SchedulerType, JRadioButtonMenuItem> schedulerItems = new EnumMap<>(SchedulerType.class);
 
@@ -78,8 +79,8 @@ public class MainFrame extends JFrame {
         pages.put(Screen.DEADLINES, deadlines);
         history = new HistoryView(controller);
         pages.put(Screen.HISTORY, history);
-        pages.put(Screen.DASHBOARD, new PlaceholderView("Dashboard",
-                "Retention forecast and the next 30 days of work.", 6));
+        dashboard = new DashboardView(controller);
+        pages.put(Screen.DASHBOARD, dashboard);
         pages.forEach((s, p) -> content.add(p, s.name()));
         study = new StudyView(controller);
         content.add(study, STUDY);
@@ -222,6 +223,7 @@ public class MainFrame extends JFrame {
         library.refresh();
         history.refresh();
         deadlines.refresh();
+        dashboard.refresh();
         // The algorithm can also change from Settings, so the radio items follow the model.
         schedulerItems.get(lib.getSchedulerType()).setSelected(true);
         int subjects = lib.getSubjects().size();

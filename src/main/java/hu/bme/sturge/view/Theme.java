@@ -208,6 +208,18 @@ public final class Theme {
         UIManager.put("Focus.color", new ColorUIResource(ACCENT));
     }
 
+    /**
+     * A colour {@code t} of the way from {@code a} to {@code b} (0 = a, 1 = b). Charts use it
+     * to make shades from the palette, so no chart ever invents a colour of its own.
+     */
+    public static Color mix(Color a, Color b, double t) {
+        double k = Math.max(0, Math.min(1, t));
+        return new Color(
+                (int) Math.round(a.getRed() + (b.getRed() - a.getRed()) * k),
+                (int) Math.round(a.getGreen() + (b.getGreen() - a.getGreen()) * k),
+                (int) Math.round(a.getBlue() + (b.getBlue() - a.getBlue()) * k));
+    }
+
     /** Antialiasing for shapes and text; every custom paintComponent starts with this. */
     public static Graphics2D smooth(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();

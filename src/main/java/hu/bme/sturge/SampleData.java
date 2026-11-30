@@ -112,6 +112,51 @@ final class SampleData {
         }
     }
 
+    /**
+     * Gives a card one of four believable review histories, so the Dashboard's "hardest cards"
+     * and the interval chart have something to show. Every history ends with the same last
+     * interval (3 + i days), so due dates and the workload estimate don't depend on the pattern.
+     */
+    private static void addHistory(Flashcard c, LocalDate today, int i, int pattern) {
+        int last = 3 + i;
+        switch (pattern) {
+            case 0 -> { // easy: remembered every time
+                c.addReview(new ReviewLog(today.minusDays(9 + i), Rating.GOOD, 1, 2.5));
+                c.addReview(new ReviewLog(today.minusDays(8 + i), Rating.GOOD, 6, 2.5));
+                c.addReview(new ReviewLog(today.minusDays(2 + i), Rating.EASY, last, 2.6));
+                setState(c, 3, last, 2.6);
+            }
+            case 1 -> { // normal
+                c.addReview(new ReviewLog(today.minusDays(9 + i), Rating.HARD, 1, 2.36));
+                c.addReview(new ReviewLog(today.minusDays(8 + i), Rating.GOOD, 6, 2.36));
+                c.addReview(new ReviewLog(today.minusDays(2 + i), Rating.GOOD, last, 2.36));
+                setState(c, 3, last, 2.36);
+            }
+            case 2 -> { // a little hard
+                c.addReview(new ReviewLog(today.minusDays(10 + i), Rating.HARD, 1, 2.36));
+                c.addReview(new ReviewLog(today.minusDays(9 + i), Rating.HARD, 6, 2.22));
+                c.addReview(new ReviewLog(today.minusDays(2 + i), Rating.GOOD, last, 2.22));
+                setState(c, 3, last, 2.22);
+            }
+            default -> { // struggled: forgotten twice before it stuck
+                c.addReview(new ReviewLog(today.minusDays(16 + i), Rating.GOOD, 1, 2.5));
+                c.addReview(new ReviewLog(today.minusDays(15 + i), Rating.AGAIN, 1, 2.5));
+                c.addReview(new ReviewLog(today.minusDays(14 + i), Rating.HARD, 1, 2.36));
+                c.addReview(new ReviewLog(today.minusDays(13 + i), Rating.AGAIN, 1, 2.36));
+                c.addReview(new ReviewLog(today.minusDays(12 + i), Rating.HARD, 1, 2.22));
+                c.addReview(new ReviewLog(today.minusDays(11 + i), Rating.HARD, 6, 2.08));
+                c.addReview(new ReviewLog(today.minusDays(2 + i), Rating.HARD, last, 1.94));
+                setState(c, 4, last, 1.94);
+            }
+        }
+    }
+
+    private static void setState(Flashcard c, int repetitions, int interval, double ease) {
+        c.setRepetitions(repetitions);
+        c.setIntervalDays(interval);
+        c.setEaseFactor(ease);
+    }
+
     /** A topic with {@code total} cards: {@code due} due today, of which {@code fresh} never reviewed. */
     private static Topic topic(StudyLibrary lib, Subject s, String name, int total,
                                LocalDate today, int due, int fresh, String... qa) {
@@ -125,12 +170,7 @@ final class SampleData {
             boolean isDue = i < due;
             boolean isFresh = i < fresh;
             if (!isFresh) {
-                c.addReview(new ReviewLog(today.minusDays(9 + i), Rating.HARD, 1, 2.36));
-                c.addReview(new ReviewLog(today.minusDays(8 + i), Rating.GOOD, 6, 2.36));
-                c.addReview(new ReviewLog(today.minusDays(2 + i), Rating.GOOD, 3 + i, 2.36));
-                c.setRepetitions(3);
-                c.setIntervalDays(3 + i);
-                c.setEaseFactor(2.36);
+                addHistory(c, today, i, (i + name.length() + 2) % 4);
                 c.setDueDate(isDue ? today.minusDays(i % 3) : today.plusDays(1 + i));
             }
         }
