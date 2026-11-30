@@ -81,6 +81,18 @@ class DeadlineAnalyzerTest {
     }
 
     @Test
+    void cardsDueCountsEachDayAndPutsOverdueCardsToday() {
+        Topic t = lib.addTopic(lib.addSubject("Analysis 2"), "Series");
+        for (int i = 0; i < 5; i++) lib.addCard(t, "q" + i, "a").setDueDate(TODAY.minusDays(2));
+        for (int i = 0; i < 3; i++) lib.addCard(t, "r" + i, "a").setDueDate(TODAY.plusDays(4));
+        NavigableMap<LocalDate, Integer> due = DeadlineAnalyzer.cardsDue(lib, TODAY, 7);
+        assertEquals(5, (int) due.get(TODAY));
+        assertEquals(3, (int) due.get(TODAY.plusDays(4)));
+        assertEquals(0, (int) due.get(TODAY.plusDays(1)));
+        assertEquals(7, due.size());
+    }
+
+    @Test
     void theMapHoldsEveryDayInOrderEvenEmptyOnes() {
         NavigableMap<LocalDate, Double> w = DeadlineAnalyzer.workload(lib, TODAY, 30);
         assertEquals(30, w.size());

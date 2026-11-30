@@ -122,6 +122,20 @@ public final class DeadlineAnalyzer {
         return hours;
     }
 
+    /**
+     * How many cards fall due on each of the next {@code days} days (overdue ones count
+     * today), using the same rule as {@link #workload}. The heatmap shows it in its tooltip.
+     */
+    public static NavigableMap<LocalDate, Integer> cardsDue(StudyLibrary library, LocalDate today, int days) {
+        TreeMap<LocalDate, Integer> counts = new TreeMap<>();
+        for (int i = 0; i < days; i++) counts.put(today.plusDays(i), 0);
+        for (Flashcard c : library.getAllCards()) {
+            LocalDate day = c.getDueDate().isBefore(today) ? today : c.getDueDate();
+            counts.computeIfPresent(day, (k, v) -> v + 1);
+        }
+        return counts;
+    }
+
     // ------------------------------------------------------------- collisions
 
     /**
