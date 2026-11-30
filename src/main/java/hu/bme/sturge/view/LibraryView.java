@@ -239,6 +239,14 @@ public class LibraryView extends Page {
         body.add(Box.createVerticalStrut(10 * Theme.U));
 
         if (!c.getHistory().isEmpty()) {
+            // The interval each review set, drawn as bars: growth while the card is learned,
+            // a drop to 1 day after every Again.
+            body.add(Page.sectionTitle("Interval after each review"));
+            IntervalChart chart = new IntervalChart();
+            chart.setReviews(c.getHistory());
+            body.add(chart);
+            body.add(Box.createVerticalStrut(10 * Theme.U));
+
             body.add(Page.sectionTitle("Reviews"));
             List<ReviewLog> recent = new ArrayList<>(c.getHistory());
             java.util.Collections.reverse(recent); // newest first
