@@ -148,6 +148,30 @@ public class FormDialog extends JDialog {
         fields.add(l);
     }
 
+    /**
+     * A two-column list of rows, such as keyboard shortcuts: a fixed-width left column in ink,
+     * the explanation in grey. Pass pairs: {@code "Ctrl+N", "New subject", ...}.
+     */
+    public void addRows(String... pairs) {
+        JPanel grid = new JPanel(new java.awt.GridBagLayout());
+        grid.setOpaque(false);
+        grid.setAlignmentX(LEFT_ALIGNMENT);
+        java.awt.GridBagConstraints c = new java.awt.GridBagConstraints();
+        c.anchor = java.awt.GridBagConstraints.WEST;
+        c.insets = new java.awt.Insets(0, 0, 2 * Theme.U, 6 * Theme.U);
+        for (int i = 0; i + 1 < pairs.length; i += 2) {
+            c.gridy = i / 2;
+            c.gridx = 0;
+            c.weightx = 0;
+            grid.add(Page.label(pairs[i], Theme.BODY, Theme.Weight.MEDIUM, Theme.INK), c);
+            c.gridx = 1;
+            c.weightx = 1;
+            grid.add(Page.label(pairs[i + 1], Theme.BODY, Theme.Weight.REGULAR, Theme.INK_2), c);
+        }
+        if (fields.getComponentCount() > 0) fields.add(Box.createVerticalStrut(3 * Theme.U));
+        fields.add(grid);
+    }
+
     /** A labelled combo box, preset to {@code selected} (which may be null for the first item). */
     @SafeVarargs
     public final <T> JComboBox<T> addCombo(String label, T selected, T... items) {

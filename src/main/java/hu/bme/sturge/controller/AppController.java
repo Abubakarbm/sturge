@@ -10,6 +10,9 @@ import hu.bme.sturge.model.StudyLibrary;
 import hu.bme.sturge.model.StudySession;
 import hu.bme.sturge.model.Subject;
 import hu.bme.sturge.model.Topic;
+import hu.bme.sturge.persistence.CorruptFileException;
+import hu.bme.sturge.persistence.DeckFile;
+import hu.bme.sturge.persistence.LibraryRepository;
 import hu.bme.sturge.scheduler.Conflict;
 import hu.bme.sturge.scheduler.DeadlineAnalyzer;
 import hu.bme.sturge.scheduler.ReviewQueue;
@@ -25,6 +28,8 @@ import hu.bme.sturge.view.TopicPicker;
 import javax.swing.JComboBox;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import java.io.IOException;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -59,10 +64,31 @@ public class AppController {
     /** What the student is looking at in the library: a subject, topic, card, or nothing. */
     private StudyItem selection;
 
+    /** Where the library is saved; {@code null} in demo mode, where nothing is saved. */
+    private final LibraryRepository repository;
+    private final AutoSaver autoSaver;
+
+    /** A controller whose library is kept in memory only (demo mode, and tests). */
     public AppController(StudyLibrary library) {
+        this(library, null);
+    }
+
+    public AppController(StudyLibrary library, LibraryRepository repository) {
         this.library = library;
+        this.repository = repository;
         this.treeModel = new LibraryTreeModel(library);
         this.scheduler = Scheduler.of(library.getSchedulerType());
+        this.autoSaver = new AutoSaver(this::saveQuietly);
+    }
+
+    /** For the About dialog: where the library lives, or that it isn't saved. */
+    public String dataLocation() {
+        return repository == null ? "Demo mode, not saved" : display(repository.getFile());
+    }
+
+    /** False in demo mode: the status line says so, and nothing is written to disk. */
+    public boolean isSaving() {
+        return repository != null;
     }
 
     /** Two-step wiring: the frame needs the controller to build its menus, and vice versa. */
@@ -164,7 +190,9 @@ public class AppController {
     public void updateNotes(Topic topic, String notes) {
         topic.setNotes(notes);
         // No refresh: the notes editor is the only view of the notes, and rebuilding the
-        // page while the user types would throw away the caret. Phase 7 saves here.
+        // page while the user types would throw away the caret. Saving is debounced, so a
+        // sentence typed quickly is saved once, when the typing pauses.
+        autoSaver.requestSave();
     }
 
     // ---------------------------------------------------------------- cards
@@ -420,7 +448,7 @@ public class AppController {
         if (selection != null) select(selection); // a shown card's interval previews change
     }
 
-    /** The cards due today, most urgent first. Phase 4's study session consumes it. */
+    /** The cards due today, most urgent first; a study session works through them. */
     public ReviewQueue dueQueue(Subject subject) {
         return ReviewQueue.build(library, today(), subject);
     }
@@ -492,6 +520,7 @@ public class AppController {
     public void rate(Rating rating) {
         if (session == null) return;
         session.rate(rating);
+        autoSaver.requestSave(); // every answer reschedules a card: worth keeping even if the app crashes
         if (session.isFinished()) finishSession();
         else frame.refreshCounts(); // the sidebar's due count goes down as you study
     }
@@ -514,6 +543,7 @@ public class AppController {
             return;
         }
         library.addSession(record);
+        autoSaver.requestSave();
         frame.refresh();
         frame.showSummary(record);
     }
@@ -525,6 +555,7 @@ public class AppController {
         session = null;
         if (record.getReviews() > 0) {
             library.addSession(record);
+            autoSaver.requestSave();
             frame.refresh();
             frame.flash("Session saved: " + record.getReviews() + " answers");
         }
@@ -553,14 +584,139 @@ public class AppController {
 
     // ---------------------------------------------------------------- file
 
-    public void save() { notYet("Saving", 7); }
-    public void importDeck() { notYet("Import", 7); }
-    public void exportDeck() { notYet("Export", 7); }
+    /** File → Save. Everything is saved automatically anyway; this saves now and says where. */
+    public void save() {
+        if (repository == null) {
+            frame.flash("Demo mode: nothing is saved.");
+            return;
+        }
+        if (saveQuietly()) frame.flash("Saved to " + display(repository.getFile()));
+    }
 
+    /**
+     * Writes the library. On failure the data stays in memory and the student is told, so
+     * they can free disk space and try again (UC12, alternative flow).
+     *
+     * @return true if it was written
+     */
+    private boolean saveQuietly() {
+        if (repository == null) return false;
+        try {
+            repository.save(library);
+            return true;
+        } catch (IOException e) {
+            if (frame != null) frame.flash("Could not save: " + e.getMessage());
+            return false;
+        }
+    }
+
+    /** Closing the window: write any pending change first, so nothing is lost. */
     public void quit() {
-        // Phase 7: save before exiting.
+        leaveSession();
+        autoSaver.flush();
         frame.dispose();
         System.exit(0);
+    }
+
+    /** Shown once at start-up when the save file could not be read and was moved aside. */
+    public void reportStartupProblem(String message) {
+        info("Your library could not be opened", message);
+    }
+
+    // ---------------------------------------------------------- import / export
+
+    /** A subject to export, and whether to include learning progress. */
+    private record ProgressChoice(boolean withProgress) {
+        @Override public String toString() {
+            return withProgress ? "Cards and my progress (a backup)" : "Cards only (for sharing)";
+        }
+    }
+
+    private record SubjectOption(Subject subject) {
+        @Override public String toString() { return subject.getName(); }
+    }
+
+    /** UC10. Choose a subject and what to include, then where to save the file. */
+    public void exportDeck() {
+        if (library.getSubjects().isEmpty()) {
+            frame.flash("There is nothing to export yet.");
+            return;
+        }
+        SubjectOption[] options = library.getSubjects().stream().map(SubjectOption::new).toArray(SubjectOption[]::new);
+        Subject preset = subjectOfSelection();
+        FormDialog d = new FormDialog(frame, "Export deck", "Choose file\u2026");
+        JComboBox<SubjectOption> subject = d.addCombo("Subject", preset == null ? null : new SubjectOption(preset), options);
+        JComboBox<ProgressChoice> what = d.addCombo("Include", new ProgressChoice(false),
+                new ProgressChoice(false), new ProgressChoice(true));
+        if (d.open(() -> null) == 0) return;
+
+        Subject s = ((SubjectOption) subject.getSelectedItem()).subject();
+        boolean progress = ((ProgressChoice) what.getSelectedItem()).withProgress();
+        Path file = frame.chooseDeckFile(true, s.getName() + DECK_EXTENSION);
+        if (file == null) return;
+        if (!file.getFileName().toString().endsWith(DECK_EXTENSION)) {
+            file = file.resolveSibling(file.getFileName() + DECK_EXTENSION);
+        }
+        DeckFile.Deck deck = DeckFile.snapshot(library, s, progress);
+        try {
+            DeckFile.write(deck, file);
+            frame.flash("Exported " + plural(deck.cardCount(), "card") + " to " + file.getFileName());
+        } catch (IOException e) {
+            info("Export failed", "The deck could not be written: " + e.getMessage());
+        }
+    }
+
+    /** UC11. Read a deck; if its subject name is taken, ask whether to merge or add a copy. */
+    public void importDeck() {
+        Path file = frame.chooseDeckFile(false, null);
+        if (file == null) return;
+        DeckFile.Deck deck;
+        try {
+            deck = DeckFile.read(file);
+        } catch (CorruptFileException e) {
+            info("This deck can't be imported", e.getMessage() + " Nothing was changed.");
+            return;
+        }
+
+        Subject existing = library.getSubjects().stream()
+                .filter(s -> s.getName().equalsIgnoreCase(deck.subjectName())).findFirst().orElse(null);
+        DeckFile.ImportResult result;
+        if (existing == null) {
+            result = DeckFile.addAsNew(library, deck, deck.subjectName());
+        } else {
+            String copyName = DeckFile.freeName(library, deck.subjectName());
+            String merge = "Merge into \u201c" + existing.getName() + "\u201d (skip cards I already have)";
+            String copy = "Import as \u201c" + copyName + "\u201d";
+            FormDialog d = new FormDialog(frame, "You already have " + existing.getName(), "Import");
+            d.addMessage("The deck contains " + plural(deck.topics().size(), "topic") + " and "
+                    + plural(deck.cardCount(), "card") + ".");
+            JComboBox<String> how = d.addCombo("How to import", merge, merge, copy);
+            if (d.open(() -> null) == 0) return;
+            result = merge.equals(how.getSelectedItem())
+                    ? DeckFile.mergeInto(library, deck, existing)
+                    : DeckFile.addAsNew(library, deck, copyName);
+        }
+        treeModel.fireStructureChanged();
+        frame.expandSubjects();
+        changed("Imported " + plural(result.cards(), "card") + " into " + result.subject().getName());
+        select(result.subject());
+    }
+
+    public static final String DECK_EXTENSION = ".sdeck";
+
+    /** "~/.sturge/library.sfg" rather than the full home path. */
+    private static String display(Path file) {
+        String home = System.getProperty("user.home");
+        String p = file.toAbsolutePath().toString();
+        return p.startsWith(home) ? "~" + p.substring(home.length()) : p;
+    }
+
+    /** A styled message with a single OK button. */
+    private void info(String heading, String message) {
+        FormDialog d = new FormDialog(frame, heading, "OK");
+        d.addMessage(message);
+        d.hideCancel();
+        d.open(() -> null);
     }
 
     // ---------------------------------------------------------------- help
@@ -591,8 +747,9 @@ public class AppController {
         return d.open(() -> null) > 0;
     }
 
-    /** After any change: redraw counts, the Today screen and the status line. */
+    /** After any change: redraw counts, the Today screen and the status line, and save soon. */
     private void changed(String message) {
+        autoSaver.requestSave();
         frame.refresh();
         frame.flash(message);
     }
@@ -617,7 +774,4 @@ public class AppController {
         return n + " " + noun + (n == 1 ? "" : "s");
     }
 
-    private void notYet(String what, int phase) {
-        frame.flash(what + " arrives in phase " + phase + ".");
-    }
 }
