@@ -15,7 +15,8 @@ import javax.swing.JMenuBar;
 import javax.swing.ButtonGroup;
 import javax.swing.JMenuItem;
 import javax.swing.JRadioButtonMenuItem;
-import javax.swing.JOptionPane;
+import javax.swing.JFileChooser;
+import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.JPanel;
 import javax.swing.KeyStroke;
 import java.awt.BorderLayout;
@@ -27,6 +28,8 @@ import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.io.File;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.EnumMap;
 import java.util.Map;
@@ -228,31 +231,59 @@ public class MainFrame extends JFrame {
         schedulerItems.get(lib.getSchedulerType()).setSelected(true);
         int subjects = lib.getSubjects().size();
         int cardsTotal = lib.getAllCards().size();
-        status.setSummary(subjects == 0 ? "Empty library"
-                : subjects + (subjects == 1 ? " subject" : " subjects") + "  ·  " + cardsTotal + " cards  ·  " + controller.getScheduler().name());
+        String summary = subjects == 0 ? "Empty library"
+                : subjects + (subjects == 1 ? " subject" : " subjects") + "  ·  " + cardsTotal + " cards  ·  " + controller.getScheduler().name();
+        status.setSummary(controller.isSaving() ? summary : summary + "  ·  demo, not saved");
     }
 
     public void flash(String message) {
         status.flash(message);
     }
 
+    /** A styled list of shortcuts instead of the grey system message box. */
     public void showShortcuts() {
-        String mod = MOD == InputEvent.META_DOWN_MASK ? "⌘" : "Ctrl+";
-        String text = String.join("\n",
-                mod + "Enter    Start review",
-                mod + "N        New subject",
-                mod + "T        New topic",
-                mod + "Shift+N  New flashcard",
-                mod + "1 – 5    Switch screen",
-                "1 – 4         Rate a card: Again, Hard, Good, Easy",
-                "Space         Reveal the answer",
-                "Esc           End the session (answers so far are kept)");
-        JOptionPane.showMessageDialog(this, text, "Keyboard shortcuts", JOptionPane.PLAIN_MESSAGE);
+        String mod = MOD == InputEvent.META_DOWN_MASK ? "\u2318" : "Ctrl+";
+        FormDialog d = new FormDialog(this, "Keyboard shortcuts", "Close");
+        d.addRows(
+                mod + "Enter", "Start review",
+                mod + "N", "New subject",
+                mod + "T", "New topic",
+                mod + "Shift+N", "New flashcard",
+                mod + "1 \u2013 5", "Switch screen",
+                mod + "S", "Save now (Sturge also saves by itself)",
+                "Space", "Reveal the answer",
+                "1 \u2013 4", "Rate: Again, Hard, Good, Easy",
+                "Esc", "End the session (answers so far are kept)");
+        d.hideCancel();
+        d.open(() -> null);
     }
 
     public void showAbout() {
-        JOptionPane.showMessageDialog(this,
-                "Sturge 0.1\nStudy planner and spaced-repetition engine.\nBME Java homework, 2026.",
-                "About Sturge", JOptionPane.PLAIN_MESSAGE);
+        FormDialog d = new FormDialog(this, "Sturge 1.0", "Close");
+        d.addMessage("A study planner with spaced repetition. It schedules your flashcards with "
+                + "SM-2 or Leitner boxes and spreads your preparation around your deadlines.");
+        d.addRows("Library", controller.dataLocation(),
+                "Made for", "BME Java homework, 2026");
+        d.hideCancel();
+        d.open(() -> null);
     }
+
+    /**
+     * Asks for a deck file to open ({@code save} false) or to write ({@code save} true).
+     * The chooser remembers its folder between calls.
+     *
+     * @return the chosen file, or null if the user cancelled
+     */
+    public Path chooseDeckFile(boolean save, String suggestedName) {
+        JFileChooser chooser = new JFileChooser(lastDeckFolder);
+        chooser.setDialogTitle(save ? "Export deck" : "Import deck");
+        chooser.setFileFilter(new FileNameExtensionFilter("Sturge decks (*.sdeck)", "sdeck"));
+        if (suggestedName != null) chooser.setSelectedFile(new File(lastDeckFolder, suggestedName));
+        int answer = save ? chooser.showSaveDialog(this) : chooser.showOpenDialog(this);
+        if (answer != JFileChooser.APPROVE_OPTION) return null;
+        lastDeckFolder = chooser.getCurrentDirectory();
+        return chooser.getSelectedFile().toPath();
+    }
+
+    private File lastDeckFolder = new File(System.getProperty("user.home"));
 }

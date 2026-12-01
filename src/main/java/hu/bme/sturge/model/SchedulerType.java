@@ -18,7 +18,7 @@ public enum SchedulerType {
         this.label = label;
     }
 
-    /** Shown in menus and, from phase 4, in the settings combo box. */
+    /** Shown in the Scheduler menu and in the settings combo box. */
     @Override
     public String toString() {
         return label;

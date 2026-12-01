@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * Feeds the History table. Like the tree's model in Phase 2, a {@code TableModel} only
+ * Feeds the History table. Like the tree's model, a {@code TableModel} only
  * answers questions: how many rows, how many columns, what is in cell (row, column).
  * The {@code JTable} asks and draws.
  *

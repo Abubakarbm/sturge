@@ -111,6 +111,11 @@ public class Page extends JPanel {
      * "87% recall today | 74% in 7 days | …". Shared by screens that open with key figures.
      */
     public static JComponent stats(String[] values, String[] captions, float valueSize) {
+        return stats(values, captions, valueSize, Theme.BODY);
+    }
+
+    /** As above, with smaller captions for the denser rows (a card's details, a session summary). */
+    public static JComponent stats(String[] values, String[] captions, float valueSize, float captionSize) {
         JPanel row = new JPanel(new GridLayout(1, values.length));
         row.setOpaque(false);
         row.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -129,7 +134,7 @@ public class Page extends JPanel {
             cell.setOpaque(false);
             cell.setBorder(BorderFactory.createEmptyBorder(0, first ? 0 : 6 * Theme.U, 0, 0));
             cell.add(label(values[i], valueSize, Theme.Weight.MEDIUM, Theme.INK), BorderLayout.CENTER);
-            cell.add(label(captions[i], Theme.BODY, Theme.Weight.REGULAR, Theme.INK_2), BorderLayout.SOUTH);
+            cell.add(label(captions[i], captionSize, Theme.Weight.REGULAR, Theme.INK_2), BorderLayout.SOUTH);
             row.add(cell);
         }
         return row;

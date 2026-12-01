@@ -190,10 +190,10 @@ public class StudyView extends Page {
         setSubtitle(record.getSubjectName() + "  ·  " + duration(record.getLength()));
 
         summary.removeAll();
-        summary.add(stats(
+        summary.add(Page.stats(
                 new String[]{String.valueOf(record.getCards()), String.valueOf(record.getReviews()),
                         Math.round(record.getAccuracy() * 100) + "%", duration(record.getLength())},
-                new String[]{"cards", "answers", "not Again", "time"}));
+                new String[]{"cards", "answers", "not Again", "time"}, 26f, Theme.SMALL));
         summary.add(Box.createVerticalStrut(10 * Theme.U));
         summary.add(Page.sectionTitle("Answers"));
         String[] counts = new String[4];
@@ -202,7 +202,7 @@ public class StudyView extends Page {
             counts[r.ordinal()] = String.valueOf(record.count(r));
             labels[r.ordinal()] = r.label();
         }
-        summary.add(stats(counts, labels));
+        summary.add(Page.stats(counts, labels, 26f, Theme.SMALL));
         summary.add(Box.createVerticalStrut(10 * Theme.U));
         FlatButton done = new FlatButton("Done", FlatButton.Kind.PRIMARY);
         done.setFocusable(false);
@@ -322,31 +322,6 @@ public class StudyView extends Page {
         r.setPreferredSize(new Dimension(10, 1));
         r.setMaximumSize(new Dimension(Integer.MAX_VALUE, 1));
         return r;
-    }
-
-    private static JComponent stats(String[] values, String[] labels) {
-        JPanel row = new JPanel(new GridLayout(1, values.length));
-        row.setOpaque(false);
-        row.setAlignmentX(LEFT_ALIGNMENT);
-        row.setMaximumSize(new Dimension(640, 64));
-        for (int i = 0; i < values.length; i++) {
-            final boolean first = i == 0;
-            JPanel cell = new JPanel(new BorderLayout()) {
-                @Override
-                protected void paintComponent(Graphics g) {
-                    if (!first) {
-                        g.setColor(Theme.RULE);
-                        g.fillRect(0, 6, 1, getHeight() - 12);
-                    }
-                }
-            };
-            cell.setOpaque(false);
-            cell.setBorder(BorderFactory.createEmptyBorder(0, first ? 0 : 5 * Theme.U, 0, 0));
-            cell.add(Page.label(values[i], 26f, Theme.Weight.MEDIUM, Theme.INK), BorderLayout.CENTER);
-            cell.add(Page.label(labels[i], Theme.SMALL, Theme.Weight.REGULAR, Theme.INK_2), BorderLayout.SOUTH);
-            row.add(cell);
-        }
-        return row;
     }
 
     /** "45 s", "4 min", "1 h 05 min". */

@@ -7,12 +7,9 @@ import hu.bme.sturge.model.StudyLibrary;
 import hu.bme.sturge.model.Subject;
 import hu.bme.sturge.scheduler.DeadlineAnalyzer;
 
-import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.JComponent;
-import javax.swing.JLabel;
 import javax.swing.JPanel;
-import java.awt.BorderLayout;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FontMetrics;
@@ -20,7 +17,6 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
-import java.awt.GridLayout;
 import java.awt.Insets;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -74,9 +70,9 @@ public class TodayView extends Page {
         start.setVisible(true);
         start.setEnabled(!due.isEmpty());
 
-        body.add(stats(
+        body.add(Page.stats(
                 new String[]{String.valueOf(due.size()), String.valueOf(fresh), String.valueOf(soon.size())},
-                new String[]{"cards due", "of them new", "deadlines in 14 days"}));
+                new String[]{"cards due", "of them new", "deadlines in 14 days"}, 32f));
         int warnings = controller.conflicts().size();
         if (warnings > 0) {
             body.add(Box.createVerticalStrut(6 * Theme.U));
@@ -89,33 +85,6 @@ public class TodayView extends Page {
     }
 
     // ----------------------------------------------------------------- stats
-
-    private JComponent stats(String[] values, String[] labels) {
-        JPanel row = new JPanel(new GridLayout(1, values.length));
-        row.setOpaque(false);
-        row.setAlignmentX(LEFT_ALIGNMENT);
-        row.setMaximumSize(new Dimension(640, 72));
-        for (int i = 0; i < values.length; i++) {
-            final boolean first = i == 0;
-            JPanel cell = new JPanel(new BorderLayout()) {
-                @Override
-                protected void paintComponent(Graphics g) {
-                    if (!first) {
-                        g.setColor(Theme.RULE);
-                        g.fillRect(0, 6, 1, getHeight() - 12);
-                    }
-                }
-            };
-            cell.setOpaque(false);
-            cell.setBorder(BorderFactory.createEmptyBorder(0, first ? 0 : 6 * Theme.U, 0, 0));
-            JLabel number = Page.label(values[i], 32f, Theme.Weight.MEDIUM, Theme.INK);
-            JLabel caption = Page.label(labels[i], Theme.BODY, Theme.Weight.REGULAR, Theme.INK_2);
-            cell.add(number, BorderLayout.CENTER);
-            cell.add(caption, BorderLayout.SOUTH);
-            row.add(cell);
-        }
-        return row;
-    }
 
     // -------------------------------------------------------------- layout
 
