@@ -23,7 +23,7 @@ in one file on your own computer.
 
 You need **Java 17 or newer**. Check with `java -version`.
 
-1. Download `sturge-1.0.0.jar` from the [latest release](https://github.com/YOUR-GITHUB-NAME/sturge/releases/latest).
+1. Download `sturge-1.0.0.jar` from the [latest release](https://github.com/Abubakarbm/sturge/releases/latest).
 2. Open a terminal in the folder where you saved it and run:
 
 ```bash
