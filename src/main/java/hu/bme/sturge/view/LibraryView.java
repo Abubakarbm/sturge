@@ -15,16 +15,13 @@ import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.JComponent;
 import javax.swing.JMenuItem;
-import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JTextArea;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
-import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics;
-import java.awt.GridLayout;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -179,7 +176,7 @@ public class LibraryView extends Page {
 
     /**
      * Notes save as you type: every edit goes straight to the controller.
-     * There is deliberately no Save button; phase 7 writes the library to disk
+     * There is deliberately no Save button; the library is written to disk shortly
      * after each change, so the student never has to remember to save.
      */
     private JComponent notesEditor(Topic t) {
@@ -219,11 +216,11 @@ public class LibraryView extends Page {
         Scheduler scheduler = controller.getScheduler();
         boolean leitner = scheduler instanceof LeitnerScheduler;
         body.add(Page.sectionTitle("Schedule"));
-        body.add(stats(
+        body.add(Page.stats(
                 new String[]{cardDueText(c, today), c.getIntervalDays() == 0 ? "–" : count(c.getIntervalDays(), "day"),
                         leitner ? String.valueOf(c.getLeitnerBox()) : String.format(Locale.ROOT, "%.2f", c.getEaseFactor()),
                         String.valueOf(c.getHistory().size())},
-                new String[]{"next review", "interval", leitner ? "box" : "ease", "reviews"}));
+                new String[]{"next review", "interval", leitner ? "box" : "ease", "reviews"}, 20f, Theme.SMALL));
         body.add(Box.createVerticalStrut(10 * Theme.U));
 
         // What each answer would do, computed with preview(): nothing is changed by looking.
@@ -235,7 +232,7 @@ public class LibraryView extends Page {
             intervals[i] = count(scheduler.preview(c, ratings[i], today).intervalDays(), "day");
             labels[i] = ratings[i].label();
         }
-        body.add(stats(intervals, labels));
+        body.add(Page.stats(intervals, labels, 20f, Theme.SMALL));
         body.add(Box.createVerticalStrut(10 * Theme.U));
 
         if (!c.getHistory().isEmpty()) {
@@ -270,31 +267,6 @@ public class LibraryView extends Page {
         a.setBorder(BorderFactory.createEmptyBorder());
         a.setAlignmentX(LEFT_ALIGNMENT);
         return a;
-    }
-
-    private static JComponent stats(String[] values, String[] labels) {
-        JPanel row = new JPanel(new GridLayout(1, values.length));
-        row.setOpaque(false);
-        row.setAlignmentX(LEFT_ALIGNMENT);
-        row.setMaximumSize(new Dimension(640, 56));
-        for (int i = 0; i < values.length; i++) {
-            final boolean first = i == 0;
-            JPanel cell = new JPanel(new BorderLayout()) {
-                @Override
-                protected void paintComponent(Graphics g) {
-                    if (!first) {
-                        g.setColor(Theme.RULE);
-                        g.fillRect(0, 4, 1, getHeight() - 8);
-                    }
-                }
-            };
-            cell.setOpaque(false);
-            cell.setBorder(BorderFactory.createEmptyBorder(0, first ? 0 : 5 * Theme.U, 0, 0));
-            cell.add(Page.label(values[i], 20f, Theme.Weight.MEDIUM, Theme.INK), BorderLayout.CENTER);
-            cell.add(Page.label(labels[i], Theme.SMALL, Theme.Weight.REGULAR, Theme.INK_2), BorderLayout.SOUTH);
-            row.add(cell);
-        }
-        return row;
     }
 
     // -------------------------------------------------------------- helpers

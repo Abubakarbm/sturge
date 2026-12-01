@@ -19,9 +19,9 @@ import java.util.UUID;
 /**
  * Everything that turns deadlines into advice:
  * <ul>
- *   <li><b>Priority boost</b> (use case UC4, phase 3): topics with a near deadline are studied first.</li>
- *   <li><b>Workload estimate</b> (phase 5): hours of work per day for the coming weeks.</li>
- *   <li><b>Collision detection</b> (use case UC7, phase 5): deadlines bunched together, and days
+ *   <li><b>Priority boost</b> (use case UC4): topics with a near deadline are studied first.</li>
+ *   <li><b>Workload estimate</b>: hours of work per day for the coming weeks.</li>
+ *   <li><b>Collision detection</b> (use case UC7): deadlines bunched together, and days
  *       whose estimated work is over the student's daily limit.</li>
  * </ul>
  * All methods are static and take {@code today} as a parameter, so they are pure functions
